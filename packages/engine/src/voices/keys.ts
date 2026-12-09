@@ -1,5 +1,9 @@
 // The keyboard voices: the rhythmic role's stab, and — with `p.sustain` —
 // the same instruments held under a whole chord for the sustained role.
+// A held note may carry `p.keepCrest` (round bare-strike): with the hold knob
+// under its default it strikes no higher over its hold than the patch's own
+// envelope puts it (below, at the envelope); the plan marks the chords no kick's
+// duck reaches.
 //
 // MEASURED (timbres.md, 52 tracks, harmonic layer isolated with HPSS):
 // **nothing closes a filter inside a note.** Not one track drops its
@@ -159,11 +163,20 @@ function keys(
       ? Math.max(0.16, dur * 0.4)
       : Math.max(0.3, dur * 0.8)) * kHold;
 
+  // **The patch's own crest** (`p.keepCrest`, round bare-strike): a held note
+  // asked to keep it, with the hold knob's factor under one, strikes that factor
+  // lower and holds the patch's own sustain fraction, so it holds where the knob
+  // put it and strikes no higher over its hold than the row's envelope does; the
+  // decay and the release stay the knob's. Read here, off the note's own knob, so
+  // a spell moved live is read right. Otherwise one, and the note is the one it
+  // always was (a factor of one is exact: x * 1 and x / 1 are x).
+  const crest = sustain && p.keepCrest === true && kHold < 1 ? kHold : 1;
+  const sustainFraction = Math.min(0.98, preset.sustain * kHold);
   const g = ctx.createGain();
-  const end = adsrEnv(g, time, vel * (p.gain ?? 1), {
+  const end = adsrEnv(g, time, vel * (p.gain ?? 1) * crest, {
     attack,
     decay,
-    sustain: Math.min(0.98, preset.sustain * kHold),
+    sustain: sustainFraction / crest,
     hold,
     release,
     fadeCurve: p.fadeCurve,
@@ -379,7 +392,8 @@ function keys(
     bp.channelCount = 1;
     bp.channelCountMode = 'explicit';
     const cgn = ctx.createGain();
-    const peak = Math.max(GAIN_FLOOR, chiffLevel * vel * (p.gain ?? 1));
+    // (a note keeping the patch's crest, above, strikes its noise as much lower as its tone)
+    const peak = Math.max(GAIN_FLOOR, chiffLevel * vel * (p.gain ?? 1) * crest);
     cgn.gain.setValueAtTime(0, time);
     cgn.gain.linearRampToValueAtTime(peak, time + 0.0015);
     cgn.gain.exponentialRampToValueAtTime(GAIN_FLOOR, time + 0.0015 + dur);

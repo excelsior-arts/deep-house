@@ -4,9 +4,9 @@
  "strategy": "house-v1",
  "masters": {
   "1": [
-   {"index":0,"seed":"1#0","preset":"sub","bpm":104,"bars":240,"events":3997,"hash":"a91095c1aa05cb1240c526bff6960770c2be2c046501a60fa877d81c03127ee5"},
-   {"index":1,"seed":"1#1","preset":"sub","bpm":104.1,"bars":224,"events":4297,"hash":"e939031993ce09e4f1a40d89d49d9d13ec5a1e1eb9e9b0293947fe0ffad478c5"},
-   {"index":2,"seed":"1#2","preset":"growl","bpm":104.3,"bars":80,"events":1334,"hash":"350275ecda68347aa1ffecb71254de09165ccf40e3dc56973caea9ce483b9013"},
+   {"index":0,"seed":"1#0","preset":"sub","bpm":104,"bars":240,"events":3997,"hash":"65bb3b86c9bec7ef71cb2785845049f2eed87aef0e576ee0641b9362df9dc1c6"},
+   {"index":1,"seed":"1#1","preset":"sub","bpm":104.1,"bars":224,"events":4297,"hash":"3fdc2957ad034d67c376f1b77e4e4c37c5d5f75ac6e842e38adc2df1693cbde1"},
+   {"index":2,"seed":"1#2","preset":"growl","bpm":104.3,"bars":80,"events":1334,"hash":"1b3a41ce86dc25102e504db7ad408397a8e7dbc126e5a7c78bbf13897aa8efee"},
    {"index":3,"seed":"1#3","preset":"growl","bpm":104.4,"bars":112,"events":2176,"hash":"1eec0dcc67b8f1f02a297f45ca45c658d7baa31bf733c1780eba1398df3458a9"},
    {"index":4,"seed":"1#4","preset":"growl","bpm":104.6,"bars":144,"events":2419,"hash":"e592e7f25c41e4da3cbd0a019acbfa8eb59241f04c6fbc4cfa2e98d708bffc50"},
    {"index":5,"seed":"1#5","preset":"sub","bpm":104.7,"bars":96,"events":1717,"hash":"196ed0bb9954edaa3926905f61a3e665820ab81766fe5ce4635819ee78d4d4df"}
@@ -14,7 +14,7 @@
   "21323": [
    {"index":0,"seed":"21323#0","preset":"growl","bpm":100,"bars":128,"events":2160,"hash":"9bd8b59e9acc9646bcbcbb08cc2edb03d8e08266e6cbc92c114b49f855a45e74"},
    {"index":1,"seed":"21323#1","preset":"growl","bpm":100.1,"bars":160,"events":2526,"hash":"9dab65a06b4fca0a1a5ec33db1d96cf57013bbef0c21b8d981c9b7f341d21f84"},
-   {"index":2,"seed":"21323#2","preset":"growl","bpm":100.3,"bars":192,"events":3256,"hash":"bd4303643b114a9923f06fe44aa5d368ef87f87991276024b3383cc9444d664f"},
+   {"index":2,"seed":"21323#2","preset":"growl","bpm":100.3,"bars":192,"events":3256,"hash":"f0d85bf9977a098b81c1cb02950333b1342f295269ea20f10590f27b725764d0"},
    {"index":3,"seed":"21323#3","preset":"growl","bpm":100.4,"bars":240,"events":5387,"hash":"07d47c5035d09f90b6a00b367b349dee3286b080b344caa71b9c7e1639ab3dd8"}
   ],
   "92970": [
@@ -35,14 +35,14 @@
      {"index":1,"seed":"1#1","preset":"sub","bpm":104.1,"bars":100,"events":1365,"hash":"6336fef1ecc31a9a8a3746f5ddc4e30b8c3852c427be23cd76abfb4990c6c3a4"},
      {"index":2,"seed":"1#2","preset":"growl","bpm":104.3,"bars":80,"events":1285,"hash":"1386c956096f94bc6aebfff7adc0441fa504885cefab3c3f9ec73e7bacf4109d"},
      {"index":3,"seed":"1#3","preset":"growl","bpm":104.4,"bars":84,"events":1439,"hash":"bc4b1279c3fcc84caa1c7a85d8bd95c36906fc3df8a9e87e84ee7d9f9fa41c6b"},
-     {"index":4,"seed":"1#4","preset":"growl","bpm":104.6,"bars":88,"events":2779,"hash":"a5339f1d0561c9984de40a5f410b24352bd93bda5d595f666d0732eb9ccead67"},
-     {"index":5,"seed":"1#5","preset":"sub","bpm":104.7,"bars":84,"events":1973,"hash":"e6aadd16a6683de7fe974c9eff3029d026e30079bd5657fbb398697b880b1c92"}
+     {"index":4,"seed":"1#4","preset":"growl","bpm":104.6,"bars":88,"events":2779,"hash":"6523c540b4652b8ae2c7ccd500bb0ae30b7f7381de0840b835848637aab05c42"},
+     {"index":5,"seed":"1#5","preset":"sub","bpm":104.7,"bars":84,"events":1973,"hash":"b8c216a86cd3d394962524f9854f45a21afd1c29a3c95abdd6f3b9e015c9a346"}
     ],
     "21323": [
      {"index":0,"seed":"21323#0","preset":"growl","bpm":100,"bars":84,"events":1440,"hash":"d1f44cd968ad700d8cd14a04d997f3691109af1773df48cc3a11db4684b1b2c7"},
      {"index":1,"seed":"21323#1","preset":"growl","bpm":100.1,"bars":88,"events":1267,"hash":"8791650b30cc0bdbc9a734c47e3a4cc09e058b4aa85d2e0f1139b55c09af0bc5"},
      {"index":2,"seed":"21323#2","preset":"growl","bpm":100.3,"bars":92,"events":2801,"hash":"ea66c10d19b7e8efe865a8227a3445845b0de99cfb83b520204c5881437c62bc"},
-     {"index":3,"seed":"21323#3","preset":"growl","bpm":100.4,"bars":100,"events":1988,"hash":"fef53991209bd5d08d08cacbc311815155dfed3621a54bb4fc12a02635f3c013"}
+     {"index":3,"seed":"21323#3","preset":"growl","bpm":100.4,"bars":100,"events":1988,"hash":"5f5a0b4bd51e85d465abc0a388385d001455a04c8e28aad8a69e2f64aa6e6ad0"}
     ],
     "92970": [
      {"index":0,"seed":"92970#0","preset":"growl","bpm":101,"bars":88,"events":1352,"hash":"06f4083becd9c5bf8006d0869805ab2a2c256f3b061754f187c009925880d34b"},

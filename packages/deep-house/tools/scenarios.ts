@@ -14449,10 +14449,20 @@ SCENARIOS.push({
     }
     touch('pointerup');
     await sleep(300);
-    // and Less, a press at a time
+    // and Less, a press at a time. The percent is the hand's and reads in the
+    // press's own frame; the tempo is the plan's answer, asked of the planner's
+    // worker (the planning perf round, 10-12), and the ring reads the one it had
+    // until that lands: 20-47 ms alone, longer with three browsers at once. The
+    // row read 80 ms after the press, and went red in the queue and green alone
+    // on four nights with one reading (11-19, 11-27, the release pass, 12-05):
+    // the new percent beside the old tempo. So it reads when the tempo has
+    // changed, two seconds at most, and says how long that took
+    const tempoOf = (t) => (t.match(/(\\d+) BPM/g) || []).pop();
+    const tempoBefore = tempoOf(ringWords(0));
+    const pressed = performance.now();
     el('birdPanelLess').click();
-    await sleep(80);
-    const less = { ember: ringWords(0), percent: cells()[0].percent };
+    await waitFor(() => tempoOf(ringWords(0)) !== tempoBefore, 2000);
+    const less = { ember: ringWords(0), percent: cells()[0].percent, ms: Math.round(performance.now() - pressed) };
     ctl.stop();
     window.ring.release(null);
     return { atRest, selected, steps, less };
@@ -14473,15 +14483,16 @@ SCENARIOS.push({
     if (last.zephyr === r.atRest.zephyr) bad.push(`the ring's Zephyr stayed "${last.zephyr}"`);
     else if (!(last.zMarks.halo > 0.9 && last.zMarks.orn > 0.9 && last.zLift === 0)) bad.push(`Zephyr, changed, read ${JSON.stringify(last.zMarks)}`);
     // (K40) Less lands a notch of five BPM down, not five points: the ring
-    // reads the new percent and its tempo at once, the reading it leaves fading
+    // reads the new percent at once and its tempo as the plan answers, the
+    // reading it leaves fading
     const bpms = (t) => [...t.matchAll(/(\d+) BPM/g)].map((m) => +m[1]);
     const lastBpm = bpms(last.ember).pop();
-    if (!r.less.ember.includes(`${r.less.percent}%`) || !(r.less.percent < +last.slider) || bpms(r.less.ember).pop() !== lastBpm - 5) bad.push(`a press of Less left the ring's Ember "${r.less.ember}" at ${r.less.percent} %`);
+    if (!r.less.ember.includes(`${r.less.percent}%`) || !(r.less.percent < +last.slider) || bpms(r.less.ember).pop() !== lastBpm - 5) bad.push(`a press of Less left the ring's Ember "${r.less.ember}" at ${r.less.percent} %, ${r.less.ms} ms after it`);
     return {
       ok: !bad.length,
       why: bad[0],
       note: `a finger on Ember lit its halo and ornament; the slider asked for ${r.steps.map((s) => s.v).join(', ')} % and landed on ${r.steps.map((s) => s.slider).join(', ')} (K40's notches), turning the ring's own Ember into ${r.steps.map((s) => JSON.stringify(s.ember)).join(', ')} with nothing applied, `
-        + `and Zephyr into ${JSON.stringify(last.zephyr)} with the halo and the ornament, unlifted; a press of Less read "${r.less.ember}" on the ring at once`,
+        + `and Zephyr into ${JSON.stringify(last.zephyr)} with the halo and the ornament, unlifted; a press of Less read "${r.less.ember}" on the ring ${r.less.ms} ms after it`,
     };
   },
 });
@@ -19278,12 +19289,29 @@ SCENARIOS.push({
       const WATCH = `
         const listAt = () => { const l = document.getElementById('nowList'); const m = l && !l.hidden && /(\\d+) of (\\d+)/.exec(l.textContent); return m ? +m[1] : null; };
         const marks = () => [...document.querySelectorAll('#library .plTrack.on, #library .plTrack.current')].map((li) => +li.dataset.i + 1);
-        window.__pl = window.__pl || { log: [] };
+        window.__pl = window.__pl || { log: [], gap: { max: 0, at: 0 } };
+        // **A track asked and not yet on its line is on its way too.** The playlist asks its next track six seconds
+        // ahead of the record's seam and names it from the ask; the transport puts the wait up once the planner's
+        // worker has planned the arriving theme (move, mix.ts: the plans a landing needs are made off the page's
+        // thread before the wait is asked), 29 ms after the ask in Chromium alone on 12-06. Another seed asked shows
+        // as castTo from the ask; another theme of the seed that plays (rows 8 and 9) shows only as the place asked
+        // (placeAsk, the transport's own word for a stated place asked and not yet arrived; a pause or a seek takes
+        // it back). The row read that stretch as settled, and a sample inside it went red on three nights with one
+        // reading, each within a second of the ask and before any press: "the playlist said 9 of 11" while row 8
+        // was heard at 464.5 to 465.1 s, its seam at 470 (11-23 and 12-06 in the queue, 11-29 alone too). So an ask
+        // on its way is not settled, and the row says how long the longest one stood before its line, from the last
+        // 20 ms reading that found none
+        const asking = () => ctl.placeAsk() !== undefined;
         if (!window.__pl.timer) window.__pl.timer = setInterval(() => {
           const s = ctl.state, m = s.mix, w = m && m.state && m.state.wait;
-          const settled = !s.starting && !w && !(s.transition > 0) && s.castTo == null;
+          const settled = !s.starting && !w && !(s.transition > 0) && s.castTo == null && !asking();
           window.__pl.log.push({ t: Math.round(performance.now()), said: listAt(), marks: marks(), place: ctl.placeHeard, pos: +s.position.toFixed(1), playing: ctl.playing, settled, x: s.transition > 0 });
         }, 150);
+        if (!window.__pl.fine) window.__pl.fine = setInterval(() => {
+          const s = ctl.state, m = s.mix, w = m && m.state && m.state.wait, g = window.__pl.gap, now = performance.now();
+          if (ctl.playing && !s.starting && !w && !(s.transition > 0) && asking()) g.max = Math.max(g.max, now - (g.at || now));
+          else g.at = now;
+        }, 20);
       `;
       const ev = (src) => p.evaluate(body(LIB + SEAM_PASS + WATCH + src));
       // a pass: the playlist on row `row`, the record set twelve seconds before its seam, Space pressed `n` times
@@ -19307,6 +19335,7 @@ SCENARIOS.push({
           ctl.seekTo(Math.max(0, ctl.seamAt - 12) / ctl.readout().duration, true);
           await sleep(400);
           window.__pl.log = [];
+          window.__pl.gap = { max: 0, at: 0 };
           return 1;
         `);
         const r = { row, when, n };
@@ -19334,6 +19363,7 @@ SCENARIOS.push({
         `));
         await p.waitForTimeout(2500);
         r.log = await p.evaluate(() => window.__pl.log.splice(0));
+        r.asking = await p.evaluate(() => Math.round(window.__pl.gap.max));
         return r;
       };
       // (round test-sane, 11-05: two of the five passes, where five were 404 s: Space three times in the wait, the odd
@@ -19362,7 +19392,8 @@ SCENARIOS.push({
       const tag = `rows ${r.row + 1}→${r.row + 2}${r.n ? `, Space ×${r.n} ${r.when === 'wait' ? 'in the wait' : 'in the crossing'}` : ', no Space'}`;
       const log = r.log;
       if (!r.arrived) { bad.push(`${tag}: row ${r.row + 2} never arrived (${JSON.stringify(log[log.length - 1])})`); continue; }
-      // the playlist names the place heard whenever no hand-over is on its way, playing or paused
+      // the playlist names the place heard whenever no hand-over is on its way (asked, waiting or crossing), playing
+      // or paused
       const wrong = log.find((x) => x.settled && !isTrack(x.place, x.said));
       if (wrong) bad.push(`${tag}: the playlist said ${wrong.said} of 11 while ${wrong.place} was heard, ${wrong.playing ? 'playing' : 'paused'} at ${wrong.pos} s`);
       // Space never steps: the playlist names only this track and the next
@@ -19383,7 +19414,7 @@ SCENARIOS.push({
       if (!both) bad.push(`${tag}: no moment had rows ${r.row + 1} and ${r.row + 2} both marked`);
       const last = log[log.length - 1];
       if (last.marks.join() !== String(r.row + 2)) bad.push(`${tag}: after the mix the marks were ${JSON.stringify(last.marks)}`);
-      words.push(`${tag}: ${named.join(' → ')} of 11, both marked ${(both * 0.15).toFixed(1)} s`);
+      words.push(`${tag}: ${named.join(' → ')} of 11, both marked ${(both * 0.15).toFixed(1)} s, an ask ${r.asking} ms at most before its line`);
     }
     return { ok: !bad.length, why: bad[0], note: words.join('; ') };
   },

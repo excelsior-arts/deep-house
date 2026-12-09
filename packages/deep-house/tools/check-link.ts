@@ -732,7 +732,7 @@ test('(i) a row a cut shipped is frozen, and a digest moved since the cut states
   assert.ok(linkDigest.sinceCut(file, added).some((f) => f.includes('no blessing was added')));
   assert.deepEqual(linkDigest.sinceCut(file, { ...added, blessings: [...file.blessings, 'v3 joins the grid'] }), []);
   // The stated window (Eugene, 09-26, "go for it", for v2.0.0; 10-11 for v2.1.0; 10-12 for v2.2.0; 10-15 for v2.2.1; 10-16 for v2.2.2; 10-17 for v2.2.3;
-  // 11-11 for v2.5.0, the Breaks pre-release merged into local; 10-28 for v2.3.2, merging round length-2: "The length around is great ... so we can merge it now"; 10-31 for v2.4.0,
+  // 12-08 for v2.6.0, round bare-strike for a patch of the web: "fixes sound good, let's make a patch release for web only"; 11-11 for v2.5.0, the Breaks pre-release merged into local; 10-28 for v2.3.2, merging round length-2: "The length around is great ... so we can merge it now"; 10-31 for v2.4.0,
   // merging the liquid keys round: "All … sound good"): a shipped row may play
   // otherwise when the newest blessing counts it, and only then; a dropped row
   // is refused inside it as outside. Both strategies alike since V1-1 (10-02):
@@ -740,7 +740,7 @@ test('(i) a row a cut shipped is frozen, and a digest moved since the cut states
   // (`recordMovedWords`, gone); house-v1 is a composing preset, not a byte
   // lock, and a shared mixing path that moves its rows is counted with the rest.
   const w = linkDigest.WINDOW;
-  assert.equal(w.since, '2026-11-11');
+  assert.equal(w.since, '2026-12-08');
   assert.match(w.reason, /sacrifices with known golden tracks/);
   assert.ok(!('strategy' in w), 'the window names a strategy, and it covers both');
   const v2 = file.rows.findIndex((r) => r.strategy === 'house-v2'), v1 = file.rows.findIndex((r) => r.strategy === 'house-v1');

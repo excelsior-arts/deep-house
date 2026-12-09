@@ -266,7 +266,7 @@ const PROTECTED: Record<string, string> = {
   'seed=1&v=2&spell=em:0.00,ti:1.00,ze:0.00,ro:1.00,gl:0.00,ve:0.00,sp:0.00,lo:1.00': '71f1509323c71b20',
   'seed=1&v=2&spell=em:0.00,ti:0.00,ze:1.00,ro:0.00,gl:1.00,ve:1.00,sp:1.00,lo:0.00': '899d5a7476ac929d' /* piano-tone: the new piano; outside the box: the tables less the zone's */, // bells-birds: BELLS's birds at their ends (Root's light bells, Veil and Loom's floor on the rests)
   'seed=1&v=2&spell=ti:1.00,ze:0.00,ro:1.00,gl:1.00,ve:1.00,sp:0.00,lo:1.00': 'bd92eb4a02437076', // re-pinned 11-12: the Root scale past the house (the Breaks merge, his word 11-11)
-  'seed=10&v=2': 'bf3c061562e1a623',
+  'seed=10&v=2': '3ee0c167a784c9b8', // bare-strike (12-08): the keepCrest mark on its Rhodes chords, the sound the same
   // trance-1: the Ember pull reads the high four, whose every theme now plays the hook; trance-2: the hook one of his five
   // chopped-chord rows, in runs (source 10's arc) on a loop of two or three chords, and the high four's breakdown its own
   // again (hats in)

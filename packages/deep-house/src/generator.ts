@@ -13,6 +13,7 @@ import { charactersOf } from './parts/sound.ts';
 import { mergeParams, hatEnergy, INSTRUMENTS } from '@deep-house/engine/params';
 import type { ParamOverrides } from '@deep-house/engine/params';
 import { resolveSettings } from '@deep-house/engine/settings';
+import { duckShape } from '@deep-house/engine/program';
 import { voicePlaying, TIMBRES, VOICE_KNOBS, GLUE_SHAPES, BY_NAME, VOICE_COST_UNITS, rowsThrough, voiceLives, voiceRing, timbreOfNote } from '@deep-house/engine/voices';
 import { CEILING as CAST_CEILING } from './catalogue-v2.ts';
 import type { Knobs } from '@deep-house/engine/voices';
@@ -1021,6 +1022,29 @@ export function rollTempo(
 
 /** The most Zephyr opens the keys' own low-pass above a place's tile (PLAN-UNIFY U3): a little, never past the voice's own top by much. */
 const KEYS_LP_MOST = 1.15;
+
+/**
+ * **A struck bed's chord where no kick's duck reaches it** (round bare-strike): the pad lane's notes whose timbre its
+ * descriptor calls struck, struck where no kick's duck is under way, keep the patch's own crest (`p.keepCrest`, the
+ * keys voice): a short hold knob (Tide low) shortens the ring and no longer raises the strike over the hold, where no
+ * duck takes it down as it does in the groove. "Reaches" is the room's own duck shape (`duckShape`, the pads' line):
+ * from a kick's onset to the end of its recovery; a chord whose strike peaks inside one is the duck's, at any depth, so
+ * every chord of a groove is as it was. Marked last, on the finished plan.
+ */
+function bareStrikes(track: Track, settings: ReturnType<typeof resolveSettings>, beat: number): void {
+  const line = duckShape(settings, beat).filter((d) => d.p === 'duck.gain');
+  if (!line.length) return;
+  const from = Math.min(...line.map((d) => d.dt)), to = Math.max(...line.map((d) => d.dt));
+  const kicks = track.events.filter((e) => BY_NAME[e.voice]?.roles.includes('kick')).map((e) => e.t).sort((a, b) => a - b);
+  const reached = (t: number) => kicks.some((k) => t >= k + from && t <= k + to);
+  for (const e of track.events) {
+    if (e.layer !== 'pad' || !Number.isFinite(Number(e.p.midi))) continue;
+    const timbre = timbreOfNote(e.voice, e.p as NoteParams) ?? e.voice;
+    if (!TIMBRES[timbre]?.struck) continue;
+    const attack = typeof e.p.attack === 'number' && Number.isFinite(e.p.attack) ? e.p.attack : 0;
+    if (!reached(e.t + attack)) e.p = { ...e.p, keepCrest: true };
+  }
+}
 
 export function generate(opts: GenerateOptions): Track {
   return compose(opts, false) as Track;
@@ -7202,6 +7226,7 @@ function composeThemeOnce({ style, seed = 1, minutes = 2, preset = 'auto', bpm: 
       knobsAt: (root) => seasoningOf(style, biasFor({ ...PLAYED, root }, style), knobTables, bassLane, placeBpm) });
 
   heldAgain();
+  bareStrikes(track, resolveSettings({ base: style.base, room: track.paramOverrides }), beat);
   BASS_LANE.set(track, bassLane);
   PLACE_READS.set(track, placeTrace);
   return track;
