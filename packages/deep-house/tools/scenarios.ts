@@ -275,6 +275,7 @@ export const AREAS = {
   view: 'the machine view: its lanes, the ledger, the mixer, the flip, the export, the focus',
   recipe: 'a recipe: what it rolls, and what a held bird and the die plan under it',
   library: 'the panel: the gyroscope, the playlists, the Map tab\'s sky, the About, files and links',
+  widget: 'the widget another page frames (`view=widget`): the clear page, its two keys, the messages, keeping nothing, and the page without it as ever',
 };
 
 // Each scenario: a name, the area it belongs to, the source of an async
@@ -21471,6 +21472,330 @@ SCENARIOS.push({
     if (!r.sky.length || r.sky.some((n) => /[a-z]{4}/i.test(n.replace(/\bIDM\b|\bUK/g, '')))) fails.push(`English in the sky: ${r.sky.filter((n) => /[a-z]{4}/i.test(n)).slice(0, 4).join(', ')}`);
     if (!r.keys.some((k) => k === 'ディープハウス · Deep House')) fails.push("a star's key does not name it in both languages for a reader");
     return { ok: !fails.length, why: fails.join('; '), note: `the ring says 月 alone; opened: "${(r.tell || '').slice(0, 9)}…" and the panel "${r.panel.name}"; the sky ${r.sky.slice(0, 3).join(', ')}` };
+  },
+});
+
+// **The widget** (round widget, `src/widget-mode.ts`, `src/widget-host.ts`): another page frames this one with
+// `view=widget` on any link; the ring alone on a clear page, Play, Pause and Next, keeping nothing, driven by messages.
+const WIDGET_TRACK = 'v=2&seed=8211&spell=em:0.95,ti:0.45,ze:0.60,ro:0.63,ve:0.60,sp:0.85,lo:0.81';
+const WIDGET_LIST = 'list=Evening&v=2&play=40~8211-em95ti45ze60ro63ve60sp85lo81~68599-ti17ze32gl16ve100sp10lo34~47004-11-em36ti34ze63ro66gl5ve54sp19lo80~80800-ti17ze15.08gl16ve100sp10lo34&names=~~~~&id=0f1e2d3c4b5a69788796a5b4c3d2e1f0';
+// what the page shows and keeps, the same questions asked of the widget's page and of the page without it
+const WIDGET_FACE = `
+  const face = () => {
+    const cs = (e) => getComputedStyle(e);
+    return {
+      widget: document.documentElement.dataset.widget ?? null,
+      shown: ['field', 'name', 'gyro', 'library', 'birdPanel', 'nowList'].filter((id) => el(id) && cs(el(id)).display !== 'none'),
+      grounds: [document.documentElement, document.body].map((e) => cs(e).backgroundColor + ' ' + cs(e).backgroundImage),
+      scheme: cs(document.documentElement).colorScheme,
+      keys: [...document.querySelectorAll('#actions g[data-action]')].map((g) => g.dataset.action),
+      keyCuts: document.querySelectorAll('#wKeyCut circle').length,
+      words: [...document.querySelectorAll('#stage text')].filter((t) => t.getClientRects().length && cs(t).visibility !== 'hidden' && t.textContent.trim()).length,
+      halos: [...document.querySelectorAll('.layer.halo')].filter((h) => cs(h).display !== 'none').length,
+      focusable: document.querySelectorAll('#starCells g.cell[tabindex]').length,
+      title: document.title,
+      icon: [...document.querySelectorAll('link[rel~="icon"]')].map((l) => l.getAttribute('href')).join(' '),
+      level: ctl.level, setLevel: ctl.setLevel(0.5),
+      ink: ink(),
+    };
+  };
+  // every shape drawn (shown, up the whole chain): its fills, its stroke colours, opacities and widths in screen pixels
+  const ink = () => {
+    const shown = (e) => { for (let n = e; n && n.nodeType === 1; n = n.parentElement) { const c = getComputedStyle(n); if (c.display === 'none' || c.visibility === 'hidden') return false; } return true; };
+    const fills = new Set(), strokes = new Set(), opacities = new Set(), widths = new Set();
+    let n = 0;
+    for (const e of document.querySelectorAll('#stage path, #stage circle, #stage line, #stage rect, #stage polyline, #stage polygon, #stage ellipse')) {
+      if (e.closest('mask, defs, clipPath') || !shown(e)) continue;
+      const c = getComputedStyle(e);
+      n++;
+      if (c.fill !== 'none') fills.add(c.fill);
+      // the width on the screen: the stroke times the scale its element is drawn at
+      const m = e.getScreenCTM();
+      if (c.stroke !== 'none') { strokes.add(c.stroke); opacities.add(c.strokeOpacity); widths.add((parseFloat(c.strokeWidth.replace(/^calc\\(/, '')) * (m ? Math.hypot(m.a, m.b) : 1)).toFixed(1)); }
+    }
+    return { shapes: n, fills: [...fills], strokes: [...strokes], opacities: [...opacities], widths: [...widths].sort(),
+      black: [...fills].filter((f) => /^rgb\\(0, 0, 0\\)$/.test(f) || f === '#000' || f === '#000000').length,
+      masked: ['starGlow', 'starLines', 'core', 'outerGlow'].filter((id) => /url\\(#w/.test(el(id)?.getAttribute('mask') || '')).length };
+  };
+`;
+SCENARIOS.push({
+  name: 'the widget opens with the ring alone on a clear page: the whole ring, nothing of the page\'s black painted, no key circles and the centre Play and Pause, no words, and it keeps nothing',
+  area: 'widget',
+  query: `view=widget&${WIDGET_TRACK}`,
+  page: body(WIDGET_FACE + `
+    await sleep(500);
+    const before = face();
+    await started();
+    await waitFor(() => ctl.playing, 8000);
+    await sleep(1500);
+    const after = face();
+    const media = navigator.mediaSession ? (navigator.mediaSession.metadata ? 'metadata' : 'none') : 'absent';
+    ctl.stop();
+    await waitFor(() => !ctl.playing && !ctl.state.starting, 4000);
+    await sleep(300);
+    // the centre, pressed as a mouse presses it: Play, then Pause
+    const press = () => { const c = onRing(0, 0); el('tilt').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 5, clientX: c.x, clientY: c.y, pointerType: 'mouse', button: 0 })); window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 5, clientX: c.x, clientY: c.y, pointerType: 'mouse', button: 0 })); };
+    press();
+    const centrePlayed = await waitFor(() => ctl.playing, 10000);
+    await sleep(800);
+    press();
+    const centrePaused = await waitFor(() => !ctl.playing && !ctl.state.starting, 6000);
+    await sleep(300);
+    const pale = (() => { const t = document.createElement('div'); t.style.color = getComputedStyle(document.documentElement).getPropertyValue('--pale'); document.body.appendChild(t); const c = getComputedStyle(t).color; t.remove(); return c; })();
+    return { before, after, media, centrePlayed: !!centrePlayed, centrePaused: !!centrePaused, stored: localStorage.length, address: location.search, pale, opacity: document.documentElement.style.getPropertyValue('opacity'), metas: ['color-scheme', 'darkreader-lock'].filter((m) => document.querySelector('meta[name="' + m + '"]')) };
+  `),
+  judge: (r) => {
+    const f = r.before, fails = [];
+    if (f.widget !== 'ring') fails.push(`the look is ${f.widget}, not the ring`);
+    for (const x of [f.ink, r.after.ink]) {
+      if (x.black) fails.push(`the page's black is painted over the ground: ${x.fills.join(', ')}`);
+      if (x.masked !== 4) fails.push(`${x.masked} of the four masked groups cut`);
+      if (x.shapes < 60) fails.push(`only ${x.shapes} shapes drawn: not the whole ring`);
+    }
+    if (r.opacity) fails.push(`the root is still held see-through (${r.opacity})`);
+    if (f.shown.length) fails.push(`drawn beside the ring: ${f.shown.join(', ')}`);
+    if (f.grounds.some((g) => g !== 'rgba(0, 0, 0, 0) none')) fails.push(`a ground is painted: ${f.grounds.join(' / ')}`);
+    if (f.scheme !== 'dark') fails.push(`the scheme is ${f.scheme}`);
+    if (f.keys.length || f.keyCuts) fails.push(`keys drawn: ${f.keys.join(', ')}, ${f.keyCuts} cut for them`);
+    if (!r.centrePlayed || !r.centrePaused) fails.push(`the centre did not ${r.centrePlayed ? 'pause' : 'play'}`);
+    if (f.words || r.after.words) fails.push(`${Math.max(f.words, r.after.words)} words shown`);
+    if (f.halos !== 3) fails.push(`${f.halos} glow sheets drawn, not the ring's three`);
+    if (f.focusable) fails.push(`${f.focusable} birds reachable by the keyboard`);
+    if (r.after.title !== 'Deep House' || r.after.icon !== f.icon) fails.push(`the tab was claimed: "${r.after.title}", ${r.after.icon}`);
+    if (r.media === 'metadata') fails.push('a lock-screen card was published');
+    if (r.stored) fails.push(`${r.stored} keys stored`);
+    if (!/view=widget/.test(r.address)) fails.push(`the address lost its view: ${r.address}`);
+    if (r.metas.length !== 2) fails.push(`the page says it is dark in ${r.metas.join(', ') || 'nothing'}`);
+    return { ok: !fails.length, why: fails.join('; '), note: `no keys and no cut for them, the centre played and paused; ${f.ink.shapes} shapes in ${f.ink.strokes.length} inks, none of them the page's black, four groups cut by masks, three glow sheets; grounds clear, nothing stored, no card, the title and the icon the page's own` };
+  },
+});
+SCENARIOS.push({
+  name: 'the framing page\'s play, pause, next and volume do what they say (next with no Next key drawn), and the widget\'s state follows',
+  area: 'widget',
+  query: 'seed=1',
+  // **In two parts, with a real press between them where the browser asks for one** (the release's night, 12-19: red in
+  // WebKit, which will not start a framed page's sound on its host's word alone; the widget says `blocked`, lets the
+  // start go and shows Play, as the contract says, and one press on its centre starts it). So the first play is the
+  // host's where the browser takes it, and a pointer's press on the ring after `blocked` where it does not; everything
+  // after is the host's messages in both.
+  drive: async (page) => {
+    const first = await page.evaluate(body(`
+      const said = window.__said = [];
+      const f = window.__frame = document.createElement('iframe');
+      f.style.cssText = 'position:fixed;left:0;bottom:0;width:200px;height:200px;border:0';
+      f.src = location.pathname + '?out=silent&view=widget&${WIDGET_TRACK}';
+      const send = (kind, more = {}) => f.contentWindow.postMessage({ deepHouse: 1, kind, ...more }, '*');
+      // a play sent the instant ready is heard, in the same task
+      window.addEventListener('message', (e) => { if (e.source === f.contentWindow && e.data && e.data.deepHouse === 1) { said.push(e.data); if (e.data.kind === 'ready') send('play'); } });
+      document.body.appendChild(f);
+      await waitFor(() => said.some((m) => m.kind === 'ready'), 25000);
+      const playing = (v) => said.filter((m) => m.kind === 'state').slice(-1)[0]?.playing === v;
+      const shown = f.contentWindow.document.documentElement.style.getPropertyValue('opacity') === '';
+      await waitFor(() => playing(true) || said.some((m) => m.kind === 'blocked'), 15000);
+      const box = f.getBoundingClientRect();
+      return { shown, heard: playing(true), blocked: said.some((m) => m.kind === 'blocked'), x: box.left + box.width / 2, y: box.top + box.height / 2 };
+    `));
+    const pressed = !first.heard && first.blocked;
+    if (pressed) await page.mouse.click(first.x, first.y);
+    const rest = await page.evaluate(body(`
+      const said = window.__said, f = window.__frame;
+      const send = (kind, more = {}) => f.contentWindow.postMessage({ deepHouse: 1, kind, ...more }, '*');
+      const c = () => f.contentWindow.ring.control;
+      const playing = (v) => said.filter((m) => m.kind === 'state').slice(-1)[0]?.playing === v;
+      await waitFor(() => playing(true), 15000);
+      const played = playing(true);
+      send('volume', { value: 0.25 });
+      await sleep(500);
+      const level = c().level;
+      const theme = c().state.themeIndex;
+      const linkOf = () => said.filter((m) => m.kind === 'state').slice(-1)[0]?.link ?? null;
+      const link1 = linkOf();
+      send('next');
+      await waitFor(() => c().state.themeIndex !== theme, 30000);
+      const moved = c().state.themeIndex !== theme;
+      await waitFor(() => linkOf() !== link1, 8000);
+      const link2 = linkOf();
+      send('pause');
+      await waitFor(() => playing(false), 8000);
+      const paused = playing(false) && !c().playing;
+      send('nonsense');
+      const before = said.length;
+      send('play');
+      await waitFor(() => playing(true) || said.slice(before).some((m) => m.kind === 'blocked'), 15000);
+      const again = playing(true);
+      const againBlocked = said.slice(before).some((m) => m.kind === 'blocked');
+      send('pause');
+      await waitFor(() => playing(false), 8000);
+      const kinds = said.map((m) => m.kind === 'state' ? 'state:' + m.playing : m.kind);
+      const ready = said.find((m) => m.kind === 'ready');
+      f.remove();
+      return { kinds, ready, played, level, moved, paused, again, againBlocked, own: ctl.level, link1, link2, base: location.origin + location.pathname };
+    `));
+    return { ...rest, shown: first.shown, heard: first.heard, blocked: first.blocked, pressed };
+  },
+  judge: (r) => {
+    const fails = [];
+    if (r.kinds[0] !== 'ready' || !r.ready || r.ready.protocol !== 1 || !r.ready.version) fails.push(`the first word was ${r.kinds[0]} (${JSON.stringify(r.ready)})`);
+    if (!r.heard && !r.blocked) fails.push('a play sent as ready was heard neither played nor was said blocked');
+    if (!r.played) fails.push(r.pressed ? 'a press on the ring after blocked did not play' : 'a play sent as ready was heard did not play');
+    if (!r.shown) fails.push('ready was said with the page still held see-through');
+    if (Math.abs(r.level - 0.25) > 0.01) fails.push(`the level is ${r.level}, asked 0.25`);
+    if (!r.moved) fails.push('next moved no theme');
+    for (const l of [r.link1, r.link2]) if (typeof l !== 'string' || !l.startsWith(r.base + '?') || !/[?&]seed=/.test(l) || /[?&](view|look|back|keys|ink|out)=/.test(l)) fails.push(`the link said is ${l}`);
+    if (r.link1 === r.link2) fails.push('the link did not change with the track');
+    if (!r.paused) fails.push('pause did not pause');
+    // a play after a press has started the frame's sound once is the host's again where the browser lets it be; where
+    // it asks for a press each time, it must say so
+    if (!r.again && !r.againBlocked) fails.push('a play after an unknown kind neither played nor was said blocked');
+    if (r.kinds.includes('failed')) fails.push(`it said ${r.kinds.join(', ')}`);
+    if (!r.pressed && r.kinds.includes('blocked')) fails.push(`it said blocked with no press asked: ${r.kinds.join(', ')}`);
+    if (r.own !== 1) fails.push(`the framing page has a level of its own: ${r.own}`);
+    return { ok: !fails.length, why: fails.join('; '), note: `${r.kinds.join(', ')}${r.pressed ? '; the first play by a press on the ring after blocked' : ''}${r.pressed ? (r.again ? ', the next by the host' : ', the next blocked again') : ''}` };
+  },
+});
+SCENARIOS.push({
+  name: 'a playlist link on the widget reads 1 of 5, its Next makes it 2 of 5, and nothing is stored',
+  area: 'widget',
+  // (with its Next key drawn, `keys=next`, so a hand's Next is pressed; the host's is the framing row's)
+  query: `view=widget&keys=next&${WIDGET_LIST}`,
+  page: body(`
+    const of = () => (document.querySelector('#nowList .nlOf') || {}).textContent || '';
+    await waitFor(() => /1/.test(of()), 8000);
+    const first = of();
+    await started();
+    await waitFor(() => ctl.playing, 8000);
+    const key = document.querySelector('#actions g[data-action="skip"]');
+    key.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await waitFor(() => /2/.test(of()), 30000);
+    const second = of();
+    ctl.stop();
+    await sleep(300);
+    return { first, second, stored: localStorage.length, address: location.search, panel: !!document.querySelector('#library[open]') };
+  `),
+  judge: (r) => {
+    const fails = [];
+    if (r.first !== '1 of 5') fails.push(`the line read "${r.first}"`);
+    if (r.second !== '2 of 5') fails.push(`after Next it read "${r.second}"`);
+    if (r.stored) fails.push(`${r.stored} keys stored`);
+    if (r.panel) fails.push('the panel opened');
+    if (!/view=widget/.test(r.address)) fails.push(`the address lost its view: ${r.address}`);
+    return { ok: !fails.length, why: fails.join('; '), note: `"${r.first}", then "${r.second}"; nothing stored, no panel` };
+  },
+});
+SCENARIOS.push({
+  name: 'on the widget the birds do not move under a drag, and a press on the band seeks nothing',
+  area: 'widget',
+  query: `view=widget&${WIDGET_TRACK}`,
+  page: body(PULL + `
+    await sleep(600);
+    const was = cells().map((c) => c.value + ':' + c.radius).join(' ');
+    const address = location.search;
+    // a pull on the bird at twelve, out along its spoke, as a mouse
+    hand('pointerdown', spoke(0, cells()[0].radius * 316), el('tilt'));
+    await sleep(30);
+    for (let k = 1; k <= 6; k++) { hand('pointermove', spoke(0, cells()[0].radius * 316 + k * 12), window); await sleep(25); }
+    hand('pointerup', spoke(0, cells()[0].radius * 316 + 72), window);
+    await sleep(800);
+    // a press and a slow drag along the band, as the ring's own band row makes one, read before it is let go
+    const a0 = onRing(0.39, 1.0);
+    el('tilt').dispatchEvent(pev('pointerdown', a0.x, a0.y, 71));
+    await frame();
+    for (const ang of [1.6, 2.4, 3.2]) {
+      const q = onRing(0.39, ang);
+      window.dispatchEvent(pev('pointermove', q.x, q.y, 71));
+      await sleep(120);
+      await frame();
+    }
+    const cursor = ctl.state.position;
+    window.dispatchEvent(new PointerEvent('pointercancel', { pointerId: 71 }));
+    await sleep(300);
+    return { was, now: cells().map((c) => c.value + ':' + c.radius).join(' '), address, after: location.search, position: Math.max(cursor, ctl.state.position), playing: ctl.playing };
+  `),
+  judge: (r) => {
+    const fails = [];
+    if (r.now !== r.was) fails.push(`the birds moved: ${r.was} → ${r.now}`);
+    if (r.after !== r.address) fails.push(`the address moved: ${r.after}`);
+    if (r.position > 0.01) fails.push(`the band sought ${r.position.toFixed(1)} s`);
+    if (r.playing) fails.push('a press on the band started the set');
+    return { ok: !fails.length, why: fails.join('; '), note: 'the birds, the address and the place held under a pull and a scrub' };
+  },
+});
+SCENARIOS.push({
+  name: 'the same link without view=widget is the page as ever: its ground, its five keys, its words, its glow and no level',
+  area: 'widget',
+  query: WIDGET_TRACK,
+  page: body(WIDGET_FACE + `
+    await sleep(600);
+    return { ...face(), metas: ['color-scheme', 'darkreader-lock'].filter((m) => document.querySelector('meta[name="' + m + '"]')) };
+  `),
+  judge: (r) => {
+    const fails = [];
+    if (r.widget !== null) fails.push(`the page reads itself a widget (${r.widget})`);
+    if (r.keys.join() !== 'play,skip,cast,love,back') fails.push(`the keys are ${r.keys.join(', ')}`);
+    if (!r.grounds.every((g) => g.startsWith('rgb(0, 0, 0) '))) fails.push(`the ground is ${r.grounds.join(' / ')}`);
+    if (!r.shown.includes('name') || !r.shown.includes('gyro') || !r.shown.includes('field')) fails.push(`drawn beside the ring: ${r.shown.join(', ')}`);
+    if (!r.words) fails.push('no words on the ring');
+    if (r.halos !== 3) fails.push(`${r.halos} glow sheets`);
+    if (r.focusable !== 8) fails.push(`${r.focusable} birds reachable by the keyboard`);
+    if (r.level !== 1 || r.setLevel !== 1) fails.push(`a level on the page: ${r.level}, ${r.setLevel}`);
+    if (!r.ink.fills.length) fails.push('nothing filled on the page');
+    if (r.metas.join() !== 'color-scheme,darkreader-lock') fails.push(`the head says it is dark by ${r.metas.join(', ') || 'nothing'}`);
+    return { ok: !fails.length, why: fails.join('; '), note: `${r.keys.length} keys, ${r.words} words, ${r.halos} glow sheets, ${r.ink.fills.length} fills, no level, the head says dark` };
+  },
+});
+
+SCENARIOS.push({
+  name: 'the host\'s ink is the plain look\'s every line at one opacity and two weights, and an ink that is not six hex digits is the page\'s pale',
+  area: 'widget',
+  query: `view=widget&look=rim&ink=00ff88&${WIDGET_TRACK}`,
+  page: body(WIDGET_FACE + `
+    await sleep(500);
+    const own = ink();
+    const f = document.createElement('iframe');
+    f.style.cssText = 'position:fixed;left:0;top:0;width:240px;height:240px;border:0';
+    f.src = location.pathname + '?out=silent&view=widget&look=rim&ink=zz0000&${WIDGET_TRACK}';
+    document.body.appendChild(f);
+    await waitFor(() => { try { return !!(f.contentWindow && f.contentWindow.ring); } catch (e) { return false; } }, 25000);
+    await sleep(600);
+    const w = f.contentWindow;
+    const strokes = [...new Set([...w.document.querySelectorAll('#actions circle, #rim path')].map((e) => w.getComputedStyle(e).stroke))];
+    const pale = (() => { const t = w.document.createElement('div'); t.style.color = w.getComputedStyle(w.document.documentElement).getPropertyValue('--pale'); w.document.body.appendChild(t); const c = w.getComputedStyle(t).color; t.remove(); return c; })();
+    f.remove();
+    return { own, look: document.documentElement.dataset.widget, bad: { strokes, pale } };
+  `),
+  judge: (r) => {
+    const fails = [];
+    if (r.look !== 'rim') fails.push(`the look is ${r.look}`);
+    if (r.own.strokes.join() !== 'rgb(0, 255, 136)' || r.own.fills.length) fails.push(`the lines are ${r.own.strokes.join(', ')}, filled ${r.own.fills.join(', ')}`);
+    if (r.own.opacities.join() !== '1' || r.own.widths.join() !== '1.0,1.6') fails.push(`at ${r.own.opacities.join(', ')}, weights ${r.own.widths.join(', ')} px`);
+    if (r.bad.strokes.join() !== r.bad.pale) fails.push(`a bad ink drew ${r.bad.strokes.join(', ')}, not the pale ${r.bad.pale}`);
+    return { ok: !fails.length, why: fails.join('; '), note: `ink=00ff88 drew ${r.own.shapes} shapes in ${r.own.strokes.join()}; a bad ink drew the pale ${r.bad.pale}` };
+  },
+});
+
+SCENARIOS.push({
+  name: 'keys=play,next draws both key circles and cuts the star for them, and both answer',
+  area: 'widget',
+  query: `view=widget&keys=play,next&${WIDGET_TRACK}`,
+  page: body(WIDGET_FACE + `
+    await sleep(500);
+    const f = face();
+    const key = (id) => document.querySelector('#actions g[data-action="' + id + '"]');
+    key('play').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    const played = await waitFor(() => ctl.playing, 10000);
+    await sleep(1000);
+    const theme = ctl.state.themeIndex;
+    key('skip').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    const moved = await waitFor(() => ctl.state.themeIndex !== theme, 30000);
+    key('play').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    const paused = await waitFor(() => !ctl.playing && !ctl.state.starting, 6000);
+    return { keys: f.keys, cuts: f.keyCuts, played: !!played, moved: !!moved, paused: !!paused };
+  `),
+  judge: (r) => {
+    const fails = [];
+    if (r.keys.join() !== 'play,skip' || r.cuts !== 2) fails.push(`keys ${r.keys.join(', ')}, ${r.cuts} cut`);
+    if (!r.played || !r.moved || !r.paused) fails.push(`Play ${r.played}, Next ${r.moved}, Pause ${r.paused}`);
+    return { ok: !fails.length, why: fails.join('; '), note: 'Play and Next drawn and cut for, Play played, Next moved the theme, Pause paused' };
   },
 });
 

@@ -28,6 +28,7 @@ import {
 } from './playlists.ts';
 import { writePlaylistLink, readPlaylistLink, isPlaylistLink, savePlaylistLink, LIST_ROWS, LONG_LINK } from './playlist-link.ts';
 import { linkQuery, linkRaw, SOUND } from './link-table.ts';
+import { WIDGET_VIEW } from './widget-mode.ts';
 import type { LinkProblem } from './link.ts';
 import type { LibraryDoc, Playlist, Track, FileOut } from './playlists.ts';
 import { colourOf, genreOf, timeOf, timeLater, totalOf, constellationOf, tempoOf } from './sky.ts';
@@ -1872,9 +1873,9 @@ export function startPlaylists(d: PlaylistDeps): void {
   wire();
   label?.addEventListener('click', () => { if (playing) showPlaylist(playing.name); });
   onPanelKey(showPlaying);
-  // a file dropped anywhere on the page
-  window.addEventListener('dragover', (e) => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
-  window.addEventListener('drop', (e) => {
+  // a file dropped anywhere on the page (not on the widget's: it has no panel to open it in, round widget)
+  if (!WIDGET_VIEW) window.addEventListener('dragover', (e) => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
+  if (!WIDGET_VIEW) window.addEventListener('drop', (e) => {
     const f = e.dataTransfer?.files?.[0];
     if (!f) return;
     e.preventDefault();
@@ -1885,7 +1886,8 @@ export function startPlaylists(d: PlaylistDeps): void {
   d.control.subscribe(() => soundingChanged());
   render();
   warmSkies();
-  if (fromLink?.open) openLibrary('playlists', label);
+  // (a playlist's link opened on the widget's page plays in it and opens nothing: round widget)
+  if (fromLink?.open && !WIDGET_VIEW) openLibrary('playlists', label);
   fromLink = null;
   syncAppBanner();
   startShellLibrary({ openFile: (f) => void openFile(f), doc: () => doc, link: () => d.control.linkPlaying(), save: (name) => saveInto(name, d.control.linkPlaying()) });

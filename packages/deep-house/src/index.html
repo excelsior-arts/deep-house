@@ -9,6 +9,26 @@
       name="viewport"
       content="width=device-width, initial-scale=1, viewport-fit=cover"
     />
+    <!-- **The page is dark, said where a dark theme looks for it** (the owner, 12-19, on a browser extension that
+         had turned the ring's dark discs white and its pale lines dark: "maybe some html tags there to disable
+         extensions trying augment look?"). A browser's or an extension's automatic dark theme takes a page for a
+         light one unless it is told otherwise, and re-colours it. The scheme as a meta is what a browser's own
+         forced dark reads (the stylesheet's `color-scheme` alone did not stop it), and the lock is the one the
+         common dark-theme extension honours. In the head as the page is parsed, for every view, the framed
+         widget's included, whose clear ground is the likeliest to be taken for light. -->
+    <meta name="color-scheme" content="dark" />
+    <meta name="darkreader-lock" />
+    <!-- **The widget's page is clear from its first paint** (the owner, 12-19: "I still saw black background and deep
+         house audio text for a split second before the ring showed up"). The page's script is a separate request, and
+         a browser paints the document before it arrives: the black ground and the name, in a frame laid over another
+         page's picture. So the one thing the styles need is said here, before anything is painted: that this is the
+         widget's page (`view=widget`, widget-mode.ts, which says the rest when the script runs, and takes this back
+         where it reads the address otherwise). **And it shows nothing until its ring is drawn** (the owner, 12-19:
+         "maybe there's still a way to always start in transparent mode so there was no blink in the background
+         whatsoever"): the root is see-through, said inline and `!important`, which no stylesheet overrides, a
+         dark-theme extension's included, until the ring has drawn and the page's grounds read clear (widget-host.ts,
+         `whenDrawn`). -->
+    <script>try { if (new URLSearchParams(location.search).get('view') === 'widget') { document.documentElement.setAttribute('data-widget', ''); document.documentElement.style.setProperty('opacity', '0', 'important'); } } catch (e) {}</script>
     <title>Deep House</title>
     <meta name="description" content="An astrolabe for music: an endless electronic set, every sound synthesized as it plays, fully offline." />
     <meta name="theme-color" content="#000000" />
@@ -1383,6 +1403,63 @@
       :root[data-tv] #gyro, :root[data-tv] #library, :root[data-tv] #birdPanel { display: none !important; }
       :root[data-tv] #nowList { pointer-events: none; }
       :root[data-tv], :root[data-tv] * { cursor: none !important; }
+      /* **The widget's page** (round widget, widget-mode.ts): the ring alone in another page's frame, on a clear page.
+         Every ground the page paints is off (the scheme stays dark: a frame whose scheme is not its host's is given an
+         opaque ground by the browser, so the host says dark on its frame too); nothing but the ring is drawn, and the
+         ring fills the frame's shorter side, the band's outer edge just inside it, whatever the panel's layout says. */
+      :root[data-widget], :root[data-widget] body { background: transparent; }
+      :root[data-widget] {
+        --ring: calc(1.08 * var(--vv-min, 100vmin)) !important;
+        --ring-fit: initial !important; --ring-m: none !important; --ring-dy: 0px !important;
+      }
+      :root[data-widget] #field, :root[data-widget] #name, :root[data-widget] #gyro, :root[data-widget] #library,
+      :root[data-widget] #birdPanel, :root[data-widget] #nowList { display: none !important; }
+      /* the square larger than the frame stands centred on it, over its edges, not from its corner */
+      :root[data-widget] #stage { grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; }
+      /* **The plain looks, line work in one ink** (`band`, `rim`; round widget, second pass). What they draw:
+         the band's two edges, its lanes and the cuts where its sections begin (`band`), the needle, Play (the centre
+         itself) and Next (ring.ts, `actionsNow`). Nothing else: no coming theme's lanes through a seam (the band turns
+         over at the swap), no words (none can be read at a frame's size),
+         no glow sheet, no star, no birds, no centre's disc, no beat, no shade over the bars played, no halo round a key.
+         Every line one colour (`--w-ink`: the page's pale, or the host's `ink`), at one opacity, nothing filled, and
+         two weights held in screen pixels whatever the frame's size: a line, and Play and Next a little heavier. */
+      :root:is([data-widget="band"], [data-widget="rim"]) .layer.halo, :root:is([data-widget="band"], [data-widget="rim"]) #star, :root:is([data-widget="band"], [data-widget="rim"]) #glow, :root:is([data-widget="band"], [data-widget="rim"]) #core,
+      :root:is([data-widget="band"], [data-widget="rim"]) #stage text, :root:is([data-widget="band"], [data-widget="rim"]) #innerLive > :not(#actionLabels),
+      :root:is([data-widget="band"], [data-widget="rim"]) #actionLabels > :not(.focusRing), :root:is([data-widget="band"], [data-widget="rim"]) #outerLive,
+      :root:is([data-widget="band"], [data-widget="rim"]) #needleLive [stroke-width="12"], :root:is([data-widget="band"], [data-widget="rim"]) #needleLive [stroke-width="6"],
+      :root:is([data-widget="band"], [data-widget="rim"]) #timeline > :not([data-lane]):not([data-cut]), :root:is([data-widget="band"], [data-widget="rim"]) #coronaRim,
+      :root:is([data-widget="band"], [data-widget="rim"]) #actions g > circle[fill="#000000"] { display: none !important; }
+      :root:is([data-widget="band"], [data-widget="rim"]) #stage :is(path, circle, line, polyline, polygon, rect, ellipse) {
+        fill: none !important; stroke: var(--w-ink, var(--pale)) !important; stroke-opacity: 1 !important;
+        stroke-width: var(--w-line, 3) !important;
+      }
+      :root:is([data-widget="band"], [data-widget="rim"]) #actions :is(path, circle, line, polyline, polygon, rect, ellipse) { stroke-width: calc(var(--w-key, 5) / var(--w-k, 1)) !important; }
+      :root:is([data-widget="band"], [data-widget="rim"]) #rim > *, :root:is([data-widget="band"], [data-widget="rim"]) #timeline > *, :root:is([data-widget="band"], [data-widget="rim"]) #needleLive > g { opacity: 1 !important; }
+      /* the lanes by presence: where a lane plays out (its two louder levels), one line; its quietest level, which
+         only a shade told apart from silence, is not drawn */
+      :root:is([data-widget="band"], [data-widget="rim"]) #timeline > [data-level="1"] { display: none !important; }
+      /* **The ring** (`look=ring`, the default; round widget, third pass): the ring as the page draws it, the band in
+         the track's colours and its tiers of light, the star and its lines, the birds standing where the track puts
+         them, Play and Next where the page has them, the beat, the glow. No words. What the page cuts out with its own
+         black (the discs behind the birds and the keys, the centre's ground, the shade over the bars played) is cut
+         here by masks instead (ring.ts, "The widget's see-through ring"), so the host's picture shows where the page
+         shows its black, and nothing is painted over it: the discs and the ground take no paint. */
+      :root[data-widget="ring"] #stage text,
+      :root[data-widget="ring"] #actions g > circle[fill="#000000"], :root[data-widget="ring"] #starCells circle[fill="#000000"],
+      :root[data-widget="ring"] #core circle.ground, :root[data-widget="ring"] #live circle[fill="#000"] { display: none !important; }
+      /* a line's weight floored at a device pixel (`--w-floor`, the ring's units for one, ring.ts `widgetWeights`) */
+      :root[data-widget="ring"] #stage .hair { stroke-width: max(1.1, var(--w-floor, 0)); }
+      :root[data-widget="ring"] #stage .thin { stroke-width: max(1.6, var(--w-floor, 0)); }
+      /* the host's ink: every line and mark of the ring in that one colour, its tiers of light kept as they are */
+      :root[data-widget="ring"][data-ink] #stage :is(g, path, circle, line, polyline, polygon, rect, ellipse):is(.ln, [stroke]:not([stroke="none"])):not(mask *) { stroke: var(--w-ink) !important; }
+      :root[data-widget="ring"][data-ink] #stage :is(g, path, circle, line, polyline, polygon, rect, ellipse)[fill]:not([fill="none"]):not([fill="#000000"]):not([fill="#000"]):not(mask *) { fill: var(--w-ink) !important; }
+      /* **The looks** (`look`): `band` the band with its lanes; `rim` the band's two edges alone */
+      :root[data-widget="rim"] #timeline { display: none !important; }
+      /* **What lies under** (`back`): `disc` a soft dark disc under the ring, to the band's outer edge and fading past
+         it, for a picture too bright for the lines alone */
+      :root[data-widget][data-back="disc"] body {
+        background: radial-gradient(circle closest-side at 50% 50%, rgba(0, 0, 0, 0.55) 0, rgba(0, 0, 0, 0.5) 88%, rgba(0, 0, 0, 0) 100%);
+      }
     </style>
   </head>
   <body>

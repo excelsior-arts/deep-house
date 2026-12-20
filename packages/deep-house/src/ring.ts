@@ -22,6 +22,8 @@
 // so a new build is a new module graph and no tab keeps an old ring alive.
 // The TV's page first (round tv-scene): before anything that stores is evaluated, its page keeps nothing.
 import { TV_VIEW } from './tv-mode.ts';
+// The widget's page (round widget): another page frames this one, and the ring is Play, Pause and Next (widget-mode.ts)
+import { WIDGET_VIEW, WIDGET_LOOK, WIDGET_KEYS } from './widget-mode.ts';
 // the page's words in the language it speaks, before anything is drawn, and the About's drop-down (round japanese)
 import './lang-switch.ts';
 // The exception tracker first, so its handlers stand before any other module runs.
@@ -81,6 +83,7 @@ import { shellDragging, onShellDrag } from './shell-library.ts';
 import { phoneSize, pageViewport } from './motion.ts';
 import { startTvFeed } from './tv-feed.ts';
 import { startTvView } from './tv-view.ts';
+import { startWidgetHost } from './widget-host.ts';
 import { w, onLang, lang, birdName, birdNameBoth, type WordKey } from './words.ts';
 import { ringCell, ringSection } from './words-ring.ts';
 import type { Parts, PlannedTheme } from './style-distance.ts';
@@ -417,7 +420,8 @@ function wearColour(next: RingColour) {
   root.setProperty('--ring-ink', next.hex);
   // and the tab's icon, on the same step (`tab-icon.ts`: only a changed ink,
   // at most every 400 ms, the first at once so a deep link is never gold there)
-  wearIcon(next);
+  // (never on the widget's page: the tab is the framing page's, round widget)
+  if (!WIDGET_VIEW) wearIcon(next);
   colour = next;
   wornTone.clear();
   inkGen++;
@@ -539,9 +543,11 @@ function keysOut(): string {
 /** The sheet with a hole for each key, out to its rim's outer edge (the rim's stroke is `.thin`, 1.6). */
 function paintKeysOut(): void {
   if (!keysOutPath) return;
-  const r = ctrlR + 0.8;
   let d = 'M-1000 -1000H2000V2000H-1000Z';
-  for (const a of actionNodes) d += `M${(a.x - r).toFixed(2)} ${a.y.toFixed(2)}a${r.toFixed(2)} ${r.toFixed(2)} 0 1 0 ${(2 * r).toFixed(2)} 0a${r.toFixed(2)} ${r.toFixed(2)} 0 1 0 ${(-2 * r).toFixed(2)} 0Z`;
+  for (const a of actionNodes) {
+    const r = a.r + 0.8;
+    d += `M${(a.x - r).toFixed(2)} ${a.y.toFixed(2)}a${r.toFixed(2)} ${r.toFixed(2)} 0 1 0 ${(2 * r).toFixed(2)} 0a${r.toFixed(2)} ${r.toFixed(2)} 0 1 0 ${(-2 * r).toFixed(2)} 0Z`;
+  }
   put(keysOutPath, 'd', d);
 }
 
@@ -761,6 +767,8 @@ function txt(
     opacity: o.op == null ? 1 : o.op,
     'stroke-width': Math.min(4.4, Math.max(2.4, size * 0.3)).toFixed(1),
     class: o.class,
+    // (no word is drawn on the widget's page, and the attribute says so where the glow's copies read it: round widget)
+    ...(WIDGET_VIEW ? { visibility: 'hidden' } : {}),
   }, parent);
   t.textContent = o.raw ? String(s) : String(s).toUpperCase();
   return t;
@@ -1604,8 +1612,8 @@ installDebug(control);
 // loaded to put the rest of it back and follow the set with the view closed (`machine/keep.ts`); a page with none
 // loads nothing (the TV's page keeps none of the phone's).
 // **MIDI clock out** (round machine-midi): where the switch was left on, the clock's chunk is loaded and goes on at once
-if (!TV_VIEW && readMidi().on) void import('./midi/run.ts').then((m) => m.startMidi(control)).catch((err) => report('view', 'the MIDI clock could not start', err));
-if (!TV_VIEW && deskSets(keptDesk())) void import('./machine/keep.ts').then((m) => m.keepDesk(control)).catch((err) => report('view', 'the kept desk could not be put back', err));
+if (!TV_VIEW && !WIDGET_VIEW && readMidi().on) void import('./midi/run.ts').then((m) => m.startMidi(control)).catch((err) => report('view', 'the MIDI clock could not start', err));
+if (!TV_VIEW && !WIDGET_VIEW && deskSets(keptDesk())) void import('./machine/keep.ts').then((m) => m.keepDesk(control)).catch((err) => report('view', 'the kept desk could not be put back', err));
 
 const $ = (id: string) => document.getElementById(id);
 // Every one of these is a mark of `index.html`'s own sigil and the ring has
@@ -1699,10 +1707,84 @@ const halos: { sheet: HTMLElement; halo: HTMLElement }[] = [];
   const watch = new MutationObserver(follow);
   for (const { sheet } of halos) watch.observe(sheet, { attributes: true, attributeFilter: ['style'] });
 }
+/**
+ * **The widget's glow** (round widget, third pass): at a frame's size the bloom's own deviation is under a pixel and
+ * reads as nothing, so on the widget's ring it is held at `WIDGET_BLOOM_PX` at least.
+ */
+const WIDGET_BLOOM_PX = 1.4;
 /** the halo sheets' blur at the square's size (a CSS length, so it is the bloom's deviation on the square) */
 function haloBlur(): void {
-  const b = `blur(${(BLOOM_SD * unitPx).toFixed(3)}px)`;
+  const px = WIDGET_VIEW ? Math.max(BLOOM_SD * unitPx, WIDGET_BLOOM_PX) : BLOOM_SD * unitPx;
+  const b = `blur(${px.toFixed(3)}px)`;
   for (const { halo } of halos) if (halo.style.filter !== b) halo.style.filter = b;
+}
+
+// ==========================================================================
+// **The widget's see-through ring** (round widget, third pass; the owner, 12-19: "ideally, we need to try to research
+// a little bit more if there is an elegant way to get the full ring UI scaled down"). The page draws on black and hides
+// what passes behind a node with black: a disc under each bird and each key, the centre's ground at 0.55, a shade over
+// the bars played. On a clear page each of those would be a slab over the host's picture. On the widget's ring they
+// take no paint (index.html), and what they hid is cut out of what lies under them instead, by masks: black in a mask
+// is the page's black, so a disc cuts a hole, the ground dims to 0.45, the shade halves the played lanes, and the host's
+// picture shows where the page shows its ground.
+//
+// The masks are moved by the code that moves what they stand for, and by nothing else:
+//   - the birds' discs: a circle each in the star's mask, written beside the bird's own transform (`flexStar`) and
+//     its fade (the cast, `widgetCutFollow`);
+//   - the keys' discs and the centre's ground: drawn once in the inner sheet's space (`#wKeyCut`, `#wCoreCut`) and
+//     used where they cut: the centre's circles (inner sheet), the star's lines (turned back by the star's own turn,
+//     where the corona is) and the corona (fixed, as it is), each following the inner sheet's turn, size and fade
+//     through a cast (`widgetCutFollow`, at the cast's own frames);
+//   - the shades: the page's own two shade paths, made in the band's mask instead of over it (`buildLive`), so every
+//     write the page makes to them writes the mask.
+const WIDGET_RING = WIDGET_VIEW && WIDGET_LOOK === 'ring';
+interface WidgetCut {
+  keys: Mark<SVGGElement>; core: Mark<SVGCircleElement>; birds: Mark<SVGGElement>; outer: Mark<SVGMaskElement>;
+  starKeys: Mark<SVGGElement>; coronaKeys: Mark<SVGGElement>;
+}
+let cut: WidgetCut | null = null;
+/** the inner sheet's turn and size, as its transform last said them (`layerTransform`) */
+const innerTurn = { rot: 0, scale: 1 };
+function cutMask(svg: Element, id: string): Mark<SVGMaskElement> {
+  const m = el('mask', { id, maskUnits: 'userSpaceOnUse', x: -1000, y: -1000, width: 3000, height: 3000 }, svg);
+  el('rect', { x: -1000, y: -1000, width: 3000, height: 3000, fill: '#ffffff' }, m);
+  return m;
+}
+function widgetCutStart(): void {
+  if (!WIDGET_RING) return;
+  const inner = cutMask(innerSvg, 'wCutInner');
+  const keys = el('g', { id: 'wKeyCut' }, inner);
+  const defs = el('defs', {}, innerSvg);
+  const core = el('circle', { id: 'wCoreCut', cx: C, cy: C, r: R_CORE, fill: '#000000', opacity: CORE_GROUND }, defs);
+  const star = cutMask(starSvg, 'wCutStar');
+  const starKeys = el('g', {}, star);
+  el('use', { href: '#wKeyCut' }, starKeys);
+  el('use', { href: '#wCoreCut' }, starKeys);
+  const birds = el('g', {}, star);
+  const corona = cutMask(starSvg, 'wCutCorona');
+  const coronaKeys = el('g', {}, corona);
+  el('use', { href: '#wKeyCut' }, coronaKeys);
+  el('use', { href: '#wCoreCut' }, coronaKeys);
+  const outer = cutMask(outerSvg, 'wCutOuter');
+  $('starGlow')!.setAttribute('mask', 'url(#wCutStar)');
+  gStarLines.setAttribute('mask', 'url(#wCutStar)');
+  gCore.setAttribute('mask', 'url(#wCutInner)');
+  $('outerGlow')!.setAttribute('mask', 'url(#wCutOuter)');
+  cut = { keys, core, birds, outer, starKeys, coronaKeys };
+  widgetCutFollow();
+}
+/** The keys' and the ground's cuts where the inner sheet stands, and the birds' where theirs fade (a cast's frames). */
+function widgetCutFollow(): void {
+  if (!cut) return;
+  const o = innerSvg.style.opacity === '' ? '1' : innerSvg.style.opacity;
+  const turn = (rot: number) => `rotate(${rot.toFixed(2)} ${C} ${C}) translate(${C} ${C}) scale(${innerTurn.scale.toFixed(4)}) translate(${-C} ${-C})`;
+  put(cut.starKeys, 'transform', turn(innerTurn.rot - starDeg));
+  put(cut.coronaKeys, 'transform', turn(innerTurn.rot));
+  put(cut.starKeys, 'opacity', o);
+  put(cut.coronaKeys, 'opacity', o);
+  put(cut.core, 'opacity', (CORE_GROUND * Number(gCore.getAttribute('opacity') ?? 1)).toFixed(3));
+  put(cut.core, 'transform', coreScale ? coreScale.getAttribute('transform') ?? '' : '');
+  for (const c of cellNodes) if (c.cut) put(c.cut, 'opacity', c.g.getAttribute('opacity') ?? '1');
 }
 
 // The mandala: the star **sways about north** rather than turning a whole
@@ -1942,7 +2024,7 @@ function drawLanes(
     for (let want = 1; want <= 3; want++) {
       const dash = laneDashes(levels, bars, r, want);
       if (!dash) continue;
-      if (halo) {
+      if (halo && !WIDGET_VIEW) {
         const h = el('path', {
           class: 'ln',
           d: circlePath(r),
@@ -1961,6 +2043,8 @@ function drawLanes(
         opacity: (LANE_OP[want] * dim).toFixed(3),
         // which lane, for the machine view's marks (`paintLaneMarks`)
         'data-lane': L.id,
+        // and how loud, for the widget's line work, which draws a lane by presence and not by light (round widget)
+        ...(WIDGET_VIEW ? { 'data-level': want } : {}),
       }, parent);
       p.style.strokeDasharray = dash;
       out.push(p);
@@ -2091,6 +2175,8 @@ function buildTimeline(r: Readout) {
     el('path', {
       class: 'ln hair',
       opacity: 0.6,
+      // (the one mark of the plan the widget's line work keeps, round widget)
+      ...(WIDGET_VIEW ? { 'data-cut': '' } : {}),
       d: `M${px(f0, R_BAND_IN).toFixed(1)} ${py(f0, R_BAND_IN).toFixed(1)} L${px(f0, R_SEC + 6).toFixed(1)} ${py(f0, R_SEC + 6).toFixed(1)}`,
     }, gTimeline);
     // the name of the section, when its arc is long enough to hold one and
@@ -2759,7 +2845,7 @@ function flexStar(now: number, words = true): boolean {
     const sz = drawnSize(i);
     const tr = sz === 1 ? `translate(${vx.toFixed(2)} ${vy.toFixed(2)})`
       : `translate(${vx.toFixed(2)} ${vy.toFixed(2)}) scale(${sz.toFixed(4)})`;
-    if (c.putKnot !== tr) { c.knot.setAttribute('transform', tr); c.putKnot = tr; }
+    if (c.putKnot !== tr) { c.knot.setAttribute('transform', tr); c.putKnot = tr; if (c.cut) c.cut.setAttribute('transform', tr); }
     const ht = haloAt(c.x, c.y, vx, vy, sz);
     if (c.putHalo !== ht) { c.hg.setAttribute('transform', ht); c.putHalo = ht; }
   }
@@ -2802,8 +2888,18 @@ const LABEL_CAP = 8;
  */
 const ACT_F = { play: 0, skip: 0.2, cast: 0.4, love: 0.6, back: 0.8 } as const;
 type ActId = keyof typeof ACT_F;
-/** One of the five: where its node sits, and where its word is said. */
-interface Action { id: ActId; f: number; word: string; lx: number; ly: number; la: string }
+/**
+ * One of the five: where its node sits, and where its word is said. A widget's look may stand a key elsewhere than on
+ * the centre's circle and at another size (`at`, the node's middle and radius in the ring's units; round widget).
+ */
+interface Action { id: ActId; f: number; word: string; lx: number; ly: number; la: string; at?: { x: number; y: number; r: number } }
+/** Where a key's node stands and how big it is: its own place where its look gives one, else on the centre's circle. */
+const keyAt = (a: Action): { x: number; y: number; r: number } => a.at ?? { x: px(a.f, R_ACT), y: py(a.f, R_ACT), r: ctrlR };
+/**
+ * **The widget's Next, off the centre** (round widget): where Play is the centre itself (the `band` and `rim` looks),
+ * Next stands at three o'clock halfway between the centre's circle and the band.
+ */
+const R_WIDGET_NEXT = (R_CORE + R_BAND_IN) / 2;
 /**
  * The five, in the order a Tab walks them (the reading order round the star), at the control size of the moment. **Each word beside its own node, inside the centre disc**: play's in
  * the clear band under it, as always; skip's and back's on the section's line, run in from their node's inner edge
@@ -2818,6 +2914,19 @@ function actionsNow(): Action[] {
     return Math.sqrt(Math.max(0, ctrlR * ctrlR - dy * dy)) + 3;
   };
   const over = (f: number) => ky(f) - ctrlR - 6;
+  // **The widget's two** (round widget): Play and Next, nothing else a hand can do there. The ring keeps them where
+  // the page has them; the plain looks make Play the centre itself, the size of the centre's circle, and stand Next
+  // out at three o'clock
+  // (and only the keys the address names, `keys`: none by default, where on the ring the centre is Play and Pause
+  // alone and the plain looks keep Play as their centre; round widget, fourth pass)
+  if (WIDGET_VIEW && WIDGET_LOOK === 'ring') return [
+    ...(WIDGET_KEYS.has('play') ? [{ id: 'play' as const, f: ACT_F.play, word: w('ring.play'), lx: C, ly: labelUp(), la: 'middle' }] : []),
+    ...(WIDGET_KEYS.has('next') ? [{ id: 'skip' as const, f: ACT_F.skip, word: w('ring.skip'), lx: kx(ACT_F.skip) - side(ACT_F.skip), ly: LABEL_SIDE_Y, la: 'end' }] : []),
+  ];
+  if (WIDGET_VIEW) return [
+    { id: 'play', f: ACT_F.play, word: w('ring.play'), lx: C, ly: labelUp(), la: 'middle', at: { x: C, y: C, r: R_CORE } },
+    ...(WIDGET_KEYS.has('next') ? [{ id: 'skip' as const, f: 0.25, word: w('ring.skip'), lx: C, ly: labelDown(), la: 'middle', at: { x: px(0.25, R_WIDGET_NEXT), y: py(0.25, R_WIDGET_NEXT), r: ctrlR } }] : []),
+  ];
   return [
     { id: 'play', f: ACT_F.play, word: w('ring.play'), lx: C, ly: labelUp(), la: 'middle' },
     { id: 'skip', f: ACT_F.skip, word: w('ring.skip'), lx: kx(ACT_F.skip) - side(ACT_F.skip), ly: LABEL_SIDE_Y, la: 'end' },
@@ -2834,6 +2943,8 @@ interface ActionNode extends Action {
   label: Mark<SVGTextElement>;
   x: number;
   y: number;
+  /** the node's radius (`ctrlR`, but where a widget's look sizes it otherwise) */
+  r: number;
 }
 
 
@@ -2863,12 +2974,14 @@ function buildActions(r: Readout) {
   clear(gActions);
   clear(gLabels);
   actionNodes.length = 0;
+  if (cut) clear(cut.keys);
   for (const a of actionsNow()) {
-    const x = px(a.f, R_ACT);
-    const y = py(a.f, R_ACT);
+    const { x, y, r: kr } = keyAt(a);
     const love = a.id === 'love';
     const g = el('g', {
-      'data-action': a.id, transform: `translate(${x} ${y})`,
+      'data-action': a.id, transform: `translate(${x} ${y})${kr !== ctrlR ? ` scale(${(kr / ctrlR).toFixed(4)})` : ''}`,
+      // (the widget's weight is the screen's, so a key drawn larger says by how much: round widget)
+      ...(kr !== ctrlR ? { style: `--w-k: ${(kr / ctrlR).toFixed(4)}` } : {}),
       role: 'button', tabindex: '0', 'aria-label': love ? w('ring.saveWhat') : a.word,
       ...(love ? { id: 'love', 'aria-pressed': loved ? 'true' : 'false' } : {}),
     }, gActions);
@@ -2888,11 +3001,12 @@ function buildActions(r: Readout) {
     // The node knocks out its own ground first, so the circle's double stroke
     // and any line of the star behind it stop at the node's edge and the glyph
     // sits in clean black — the same idea as a label's halo.
-    el('circle', { cx: 0, cy: 0, r: ctrlR, fill: '#000000' }, g);
+    // (not drawn on the widget's ring, even in the glow's copy: the mask cuts instead, `widgetCutStart`)
+    el('circle', { cx: 0, cy: 0, r: ctrlR, fill: '#000000', ...(WIDGET_RING ? { display: 'none' } : {}) }, g);
     el('circle', { class: 'ln fix thin', cx: 0, cy: 0, r: ctrlR, fill: 'none' }, g);
     // its focus mark, one ornament gap outside the node (K24), on the unbloomed
     // sheet the words ride, so it is a line and never a glow
-    const fr = focusRing(gLabels, x, y, ctrlR + ORN_GAP + ornW() / 2);
+    const fr = focusRing(gLabels, x, y, kr + ORN_GAP + ornW() / 2);
     g.addEventListener('focus', () => { hoverAction(a.id); markFocus(g, fr, true); });
     g.addEventListener('blur', () => { hoverAction(null); markFocus(g, fr, false); });
     const gl = el('g', {}, g);
@@ -2907,7 +3021,9 @@ function buildActions(r: Readout) {
     // band above the reading and another below it.
     const label = txt(gLabels, a.word, a.lx, a.ly, LABEL_SIZE, { op: 0, ls: 0.26, anchor: a.la });
     label.style.transition = 'opacity 160ms ease';
-    actionNodes.push({ ...a, g, glyph: gl, label, x, y });
+    actionNodes.push({ ...a, g, glyph: gl, label, x, y, r: kr });
+    // its disc's cut, in the inner sheet's own space (the widget's ring: `widgetCutStart`)
+    if (cut) el('circle', { cx: x, cy: y, r: kr + 0.8, fill: '#000000' }, cut.keys);
   }
   // The offer, said in the same band and the same type as the four actions'
   // own words, because it is the same kind of thing: what a press will do.
@@ -2979,7 +3095,7 @@ function runCoreHold(now: number) {
  * space bar, the lock screen) it is play and pause for the rest of the page's
  * life: a stop draws play, never the question again.
  */
-const playMode = (playing: boolean): PlayMode => (playing ? 'pause' : started ? 'play' : 'about');
+const playMode = (playing: boolean): PlayMode => (playing ? 'pause' : started || WIDGET_VIEW ? 'play' : 'about');
 
 /**
  * **The set as the face draws it** (K42, Eugene 10-02: *"would it be better to
@@ -3447,6 +3563,8 @@ interface Box { x: number; y: number; w: number; h: number }
  */
 interface CellNode {
   id: CellId;
+  /** its disc's cut in the star's mask, on the widget's ring (`widgetCutStart`) */
+  cut?: Mark<SVGCircleElement> | null;
   /** Ember's tempo underlined as a playlist's clock's (round pl-clock) */
   listed?: boolean;
   layer: string;
@@ -3619,6 +3737,7 @@ function buildCells(r: Readout) {
   clear(gCells);
   clear(gStarLive);
   clear(gStarWords);
+  if (cut) clear(cut.birds);
   cellNodes.length = 0;
   // under the words and the halos: the scale a node is read against
   CELLS.forEach((c, i) => {
@@ -3650,12 +3769,12 @@ function buildCells(r: Readout) {
     // reading on it: an arrow is then accessibility on a focused control and
     // not a shortcut, which is the one kind of key this page allows.
     const g = el('g', {
-      class: 'cell', 'data-id': c.id, opacity: 1, tabindex: '0', role: 'img',
+      class: 'cell', 'data-id': c.id, opacity: 1, ...(WIDGET_VIEW ? {} : { tabindex: '0' }), role: 'img',
     }, gCells);
     const knot = el('g', { transform: `translate(${kx.toFixed(1)} ${ky.toFixed(1)})` }, g);
     // the cell itself, with a wide faint stroke standing in for the bloom it
     // left behind; it lights while its part is playing
-    el('circle', { cx: 0, cy: 0, r: birdR, fill: '#000000' }, knot);
+    el('circle', { cx: 0, cy: 0, r: birdR, fill: '#000000', ...(WIDGET_RING ? { display: 'none' } : {}) }, knot);
     ink(el('circle', { cx: 0, cy: 0, r: birdR, fill: 'none', 'stroke-width': 5, opacity: 0.09 }, knot), 'stroke', '#f2c14e');
     el('circle', { class: 'ln thin', cx: 0, cy: 0, r: birdR, fill: 'none' }, knot);
     // **No filled centre** (Eugene, 09-23: *"it does not read as a custom
@@ -3760,6 +3879,8 @@ function buildCells(r: Readout) {
     g.addEventListener('focus', () => { pointCell(node); showTell(node); markFocus(g, focusMark, true); });
     g.addEventListener('blur', () => { pointCell(null); markFocus(g, focusMark, false); });
     g.addEventListener('keydown', (ev: KeyboardEvent) => cellKey(node, ev));
+    // its disc's cut, where the knot stands (the widget's ring: `widgetCutStart`)
+    if (cut) node.cut = el('circle', { cx: 0, cy: 0, r: birdR, fill: '#000000', transform: knot.getAttribute('transform') ?? '', opacity: g.getAttribute('opacity') ?? 1 }, cut.birds);
     cellNodes.push(node);
   });
   paintAll(r);
@@ -5280,7 +5401,7 @@ function settleCommit(c: CellNode) {
 }
 
 function cellKey(c: CellNode, ev: KeyboardEvent) {
-  if (!controls) return;
+  if (!controls || WIDGET_VIEW) return;
   const k = ev.key;
   let to: number | null = null;
   // To the next whole step of the percent, as the phone's Less and More (R64).
@@ -5306,7 +5427,7 @@ function cellKey(c: CellNode, ev: KeyboardEvent) {
 function sayCell(c: CellNode, r: Readout) {
   const owned = controls && (c.pulling || c.held);
   const pct = percentShown(c.bird, c.value);
-  put(c.g, 'role', controls ? 'slider' : 'img');
+  put(c.g, 'role', controls && !WIDGET_VIEW ? 'slider' : 'img');
   if (controls) {
     // A slider in the percent a hand reads, 0 to the rim with the house at a
     // hundred: the same number the title line prints.
@@ -5428,7 +5549,9 @@ function buildCore(r: Readout) {
   clear(gCore);
   coreScale = el('g', {}, gCore);
   // the transport's ground: the lines under the centre show through it, faintly
-  el('circle', { class: 'ground', cx: C, cy: C, r: R_CORE, fill: '#000', opacity: CORE_GROUND }, coreScale);
+  const ground = el('circle', { class: 'ground', cx: C, cy: C, r: R_CORE, fill: '#000', opacity: CORE_GROUND }, coreScale);
+  // (on the widget's ring the ground is the host's picture: not drawn, and its dimming is the centre's mask's, round widget)
+  if (WIDGET_RING) ground.setAttribute('display', 'none');
   // touch inside this circle to start or stop
   el('circle', { class: 'ln fix thin', cx: C, cy: C, r: R_CORE }, coreScale);
   el('circle', { class: 'ln fix hair', cx: C, cy: C, r: R_CORE_IN, opacity: 0.5 }, coreScale);
@@ -5983,6 +6106,20 @@ const BIRD_HOLD_WAIT_MS = 350;
 const BIRD_HOLD_TIMES = 3;
 const hold = { at: -1, fired: false };
 let bigPlay: Mark<SVGGElement> | null = null, bigPlayOp = 1, bigPlayPrev = 0;
+/**
+ * **The widget's centre, with no keys** (round widget, fourth pass; the owner, 12-19: "pressing in the center is a play
+ * and pause"): on the ring with no Play key (`keys`), the centre is the one control, so it says what a press does. The
+ * page's large play mark stands there whenever nothing sounds (at rest and paused, not only before the first play), and
+ * the pause bars, in the play mark's weight and place, for as long as the set plays. They showed only under a pointer
+ * at first, and the centre stood clear while it played (the owner, 12-19: "just empty spot looks kind of broken. We
+ * either always show pause or something else").
+ */
+const WIDGET_CENTRE = WIDGET_VIEW && WIDGET_LOOK === 'ring' && !WIDGET_KEYS.has('play');
+let bigPause: Mark<SVGGElement> | null = null, bigPauseOp = 0;
+const bigPlayWant = (): number => (WIDGET_CENTRE ? (sounding(last) ? 0 : 1) : reading(last) ? 0 : 1);
+const bigPauseWant = (): number => (WIDGET_CENTRE && sounding(last) ? 1 : 0);
+/** the centre's marks still easing to what they say: the widget draws until they are there, at rest or not */
+const bigMarksMoving = (): boolean => WIDGET_CENTRE && (Math.abs(bigPlayOp - bigPlayWant()) > 0.002 || Math.abs(bigPauseOp - bigPauseWant()) > 0.002);
 let tellPath: Mark<SVGPathElement> | null = null, tellText: Mark<SVGTextElement> | null = null,
   tellTP: SVGTextPathElement | null = null;
 // How long the tapped explanation stays.
@@ -6026,8 +6163,10 @@ function buildLive() {
   // dims the lanes and not the ground under them, and its depth is matched by
   // eye to the clipped copy at 0.4 it replaced: a translucent line let the
   // bloom show through it, so 0.4 opacity read brighter than 0.4 of the light.
-  shadePlayed = el('path', { d: '', fill: SHADE_INK, 'fill-opacity': SHADE_PLAYED }, gOuterLive);
-  shadeAll = el('path', { d: wedge(SHADE_LO, SHADE_HI, 0, 0.9999), fill: SHADE_INK, 'fill-opacity': 0 }, gOuterLive);
+  // (on the widget's ring the two shades are the band's mask, round widget: the same paths, cutting instead of covering)
+  if (cut) { shadePlayed?.remove(); shadeAll?.remove(); }
+  shadePlayed = el('path', { d: '', fill: SHADE_INK, 'fill-opacity': SHADE_PLAYED }, cut ? cut.outer : gOuterLive);
+  shadeAll = el('path', { d: wedge(SHADE_LO, SHADE_HI, 0, 0.9999), fill: SHADE_INK, 'fill-opacity': 0 }, cut ? cut.outer : gOuterLive);
   // the coming theme, drawn the same way in a dimmer tone, above the shades, and the plan it showed before going
   // out under it (round ring-seam)
   // (cut in the coming gold, `.next`: the coming theme's lanes wear its colour, round ring-seam)
@@ -6057,6 +6196,15 @@ function buildLive() {
   bigPlay = el('g', { opacity: 1 }, gInnerLive);
   ink(el('path', { d: TRI, fill: 'none', 'stroke-width': 9, opacity: 0.13, ...ROUND_ENDS }, bigPlay), 'stroke', '#ffe0a0');
   el('path', { d: TRI, fill: 'none', stroke: 'url(#goldLive)', 'stroke-width': 2.4, ...ROUND_ENDS }, bigPlay);
+  // the widget's pause bars, the play mark's height and weight, under a pointer while the set plays (`WIDGET_CENTRE`)
+  bigPause = null;
+  if (WIDGET_CENTRE) {
+    const BARS = `M${C - 15} ${C - 33}L${C - 15} ${C + 33}M${C + 15} ${C - 33}L${C + 15} ${C + 33}`;
+    bigPause = el('g', { opacity: 0 }, gInnerLive);
+    ink(el('path', { d: BARS, fill: 'none', 'stroke-width': 9, opacity: 0.13, ...ROUND_ENDS }, bigPause), 'stroke', '#ffe0a0');
+    el('path', { d: BARS, fill: 'none', stroke: 'url(#goldLive)', 'stroke-width': 2.4, ...ROUND_ENDS }, bigPause);
+    bigPauseOp = 0;
+  }
 
   // a cell, answering a tap: one line engraved along the ring beside it
   tellPath = el('path', { id: 'tellPath', d: '', fill: 'none' }, gInnerLive);
@@ -6101,11 +6249,10 @@ function buildLive() {
   // the action under the finger, and play while the mix runs
   actionHalos = [];
   for (const a of actionsNow()) {
-    const x = px(a.f, R_ACT);
-    const y = py(a.f, R_ACT);
+    const { x, y, r: kr } = keyAt(a);
     const g = el('g', {}, gLive);
-    const wide = ink(el('circle', { cx: x, cy: y, r: ctrlR, fill: 'none', 'stroke-width': HALO_WIDE.w, opacity: 0 }, g), 'stroke', '#ffe0a0');
-    const crisp = ink(el('circle', { cx: x, cy: y, r: ctrlR, fill: 'none', 'stroke-width': HALO_CRISP.w, opacity: 0 }, g), 'stroke', '#ffeec0');
+    const wide = ink(el('circle', { cx: x, cy: y, r: kr, fill: 'none', 'stroke-width': HALO_WIDE.w, opacity: 0 }, g), 'stroke', '#ffe0a0');
+    const crisp = ink(el('circle', { cx: x, cy: y, r: kr, fill: 'none', 'stroke-width': HALO_CRISP.w, opacity: 0 }, g), 'stroke', '#ffeec0');
     actionHalos.push({ wide, crisp });
   }
 
@@ -6122,6 +6269,7 @@ function buildLive() {
     starSvg.insertBefore(coronaG, starSvg.firstChild);
   }
   put(coronaG, 'transform', starDeg ? `rotate(${(-starDeg).toFixed(2)} ${C} ${C})` : '');
+  if (cut) coronaG.setAttribute('mask', 'url(#wCutCorona)');
   clear(coronaG);
   // the rays' fade: from the rim's light to nothing at the reach, on the ring's own ink
   const defs = el('defs', {}, coronaG);
@@ -6383,6 +6531,7 @@ const PERSPECTIVE = 1500;
 
 function layerTransform(svg: HTMLElement, z: number, rot: number, scale: number) {
   svg.style.transform = `translateZ(${z}px) rotate(${rot.toFixed(2)}deg) scale(${scale.toFixed(4)})`;
+  if (svg === innerSvg) { innerTurn.rot = rot; innerTurn.scale = scale; }
 }
 
 function startCast(kind: string, rebuild: (() => void) | null) {
@@ -6418,6 +6567,7 @@ function resetCastState() {
   castRing.setAttribute('opacity', 0);
   liveOpacity('1');
   if (coreScale) coreScale.removeAttribute('transform');
+  widgetCutFollow();
 }
 
 // The band draws itself into being clockwise: one dash offset per lane path,
@@ -6642,6 +6792,7 @@ stage.addEventListener('pointermove', (e: PointerEvent) => {
   // musical icon while it is there — or the phone's active bird, which keeps
   // its icon for as long as its panel is open
   if (e.pointerType !== 'touch') pointCell(hit.kind === 'cell' ? hit.cell : panelCell);
+  // the widget's centre says what a press does while a pointer is over it (`WIDGET_CENTRE`)
   tiltEl.style.cursor = cursorFor(hit);
 });
 stage.addEventListener('pointerleave', () => { tiltTX = 0; tiltTY = 0; mouseAt = -Infinity; });
@@ -6679,7 +6830,7 @@ function markSays(open: boolean) {
 }
 
 function openMachine(): Promise<MachineView | null> {
-  if (smallWindow.on) return Promise.resolve(null);   // a small window is the ring alone
+  if (smallWindow.on || WIDGET_VIEW) return Promise.resolve(null);   // a small window is the ring alone, and so is the widget
   machineWanted = true;
   if (machine) return Promise.resolve(machine);
   if (machineLoading) return machineLoading;
@@ -7004,7 +7155,7 @@ function ringPerUnit(): number {
   return squareNow().w / 1000;
 }
 function hitAction(pt: Pt2): ActionNode | null {
-  for (const a of actionNodes) if (Math.hypot(pt.x - a.x, pt.y - a.y) <= ctrlR + 6) return a;
+  for (const a of actionNodes) if (Math.hypot(pt.x - a.x, pt.y - a.y) <= a.r + 6) return a;
   return null;
 }
 function angleDelta(a: number, b: number) {
@@ -7283,6 +7434,9 @@ function hitAt(e: PointerEvent): Hit {
   const ri = polar(inner).r;
   const action = hitAction(inner);
   if (action) return { kind: 'action', action, f, inner };
+  // **The widget's ring answers its two keys and its centre, and nothing else** (round widget): no bird, no band, no
+  // seed, no spin; the birds stand where the link puts them and no hand moves them
+  if (WIDGET_VIEW) return { kind: ri <= R_CORE + CORE_HIT ? 'core' : 'none', f, inner };
   const cell = hitCell(inner);
   if (cell) return { kind: 'cell', cell, f, inner };
   const inBand = r >= R_BAND_IN - 8 && r <= R_SEC + 12;
@@ -8472,7 +8626,7 @@ function onReadout(r: Readout) {
   // the machine view's marks on the track circles, where a look is named (round machine-midi)
   if (LANE_MARK) paintLaneMarks(r);
   // (the TV's page has no lock screen to hand a cover to, and no hand for the die: tv-mode.ts)
-  if (!TV_VIEW) coverDue(r);
+  if (!TV_VIEW && !WIDGET_VIEW) coverDue(r);
   if (wasPlaying !== null && wasPlaying !== r.playing) transportFlipped(r);
   wasPlaying = r.playing;
   // **A start asked is a start** (the deep review of 10-08): the set counts as
@@ -8647,7 +8801,8 @@ function snapStill() {
   tiltX = 0; tiltY = 0; tiltTX = 0; tiltTY = 0; wobA = 0;
   // a line is only up because `showTell` drew one, which makes the text
   if (tell.at >= 0) { tell.at = -1; tell.hold = false; put(tellText!, 'opacity', '0.900'); }
-  if (bigPlay) { bigPlayOp = reading(last) ? 0 : 1; put(bigPlay, 'opacity', bigPlayOp.toFixed(3)); }
+  if (bigPlay) { bigPlayOp = bigPlayWant(); put(bigPlay, 'opacity', bigPlayOp.toFixed(3)); }
+  if (bigPause) { bigPauseOp = bigPauseWant(); put(bigPause, 'opacity', bigPauseOp.toFixed(3)); }
   for (let i = 0; i < haloOn.length; i++) {
     const want = last && last.active[CELLS[i].layer] ? 0.5 : 0;
     haloLit[i] = want;
@@ -8688,6 +8843,7 @@ function reducedChanged(on: boolean) {
     starDeg = 0;
     starSvg.style.transform = `translateZ(${Z_INNER}px) rotate(0deg)`;
     if (coronaG) put(coronaG, 'transform', '');
+    widgetCutFollow();
     uprightGlyphs();
     wordStep = 0;
     placeWords(0);
@@ -8822,7 +8978,9 @@ function atRest(now: number): boolean {
   return !!last && !sounding(last) && !dragging && now - handAt > 1500 && !spinEase && !playOut
     && cast.t0 < 0 && castFreeze == null && wobA <= 0.001 && !cellNodes.some((c) => c.glyphOut || c.linesOut)
     // and no bird still travelling to where its value puts it, with its words following
-    && !cellR.some((r, i) => Math.abs(r - cellTo[i]) > 0.05);
+    && !cellR.some((r, i) => Math.abs(r - cellTo[i]) > 0.05)
+    // (and the widget's centre marks where they are going: round widget)
+    && !bigMarksMoving();
 }
 
 /** The play head and what follows it: the next mark, the needle, the played part of the band, the engraving. */
@@ -8932,7 +9090,11 @@ function frame(now: number) {
   // (and a window resized by hand is in hand, in front or not, for the drag and its tail)
   // (the TV's page is never in front, and never away: it is the screen being watched)
   const unfocused = !TV_VIEW && !COARSE && !handDriven && !resizing(now) && !document.hasFocus();
-  const inSight = unfocused && smallWindow.on && document.visibilityState !== 'hidden';
+  // **The widget is in sight, and rests when nothing plays** (round widget): a frame laid over another page's picture
+  // is meant to be watched, as the mini player is, so while it plays it draws as that does; at rest, the framing page
+  // holding the focus as it does, it draws nothing, as a page out of the front draws nothing at rest
+  const inSight = unfocused && (smallWindow.on || WIDGET_VIEW) && document.visibilityState !== 'hidden'
+    && !(WIDGET_VIEW && atRest(now));
   const away = unfocused && !inSight;
   holdBirds(away);
   if (away && lastFrame && !(last && sounding(last))) { requestAnimationFrame(frame); return; }
@@ -8951,14 +9113,15 @@ function frame(now: number) {
     // the large play mark still leaves (or comes back) at once: a set started from a media key or the mini player
     // with the window out of the front left it over the chord (his Mac, 10-21)
     if (bigPlay) {
-      const want = reading(last) ? 0 : 1;
+      const want = bigPlayWant();
       if (bigPlayOp !== want) { bigPlayOp = want; put(bigPlay, 'opacity', String(want)); }
       bigPlayPrev = now;
     }
+    if (bigPause && bigPauseOp !== bigPauseWant()) { bigPauseOp = bigPauseWant(); put(bigPause, 'opacity', String(bigPauseOp)); }
     // A seam's cast, flash or cross that comes while the window is away is its end state at once, as under reduced
     // motion (10-24): held on its first frame, the old sigil stood half folded with the play head stopped under it
     // until the window came back, and then jumped.
-    if (cast.t0 >= 0 && castFreeze == null) { cast.at = cast.dur; runCast(now); }
+    if (cast.t0 >= 0 && castFreeze == null) { cast.at = cast.dur; runCast(now); widgetCutFollow(); }
     if (flash.t0 >= 0) { flash.at = flash.dur; runFlash(now); }
     if (cross.t0 >= 0) { cross.at = cross.dur; runCross(now); }
     if (last && cast.t0 < 0) { paintPlayhead(last); if (smallWindow.on) paintPulseNow(now, last); }
@@ -9021,11 +9184,19 @@ function frame(now: number) {
   // the large play mark fades out when the set first starts and does not come
   // back; it lives outside the bloom, so this is free
   if (bigPlay) {
-    const want = reading(last) ? 0 : 1;
+    const want = bigPlayWant();
     if (Math.abs(bigPlayOp - want) > 0.002) {
       const dt = Math.min(FRAME_STEP, now - (bigPlayPrev || now));
       bigPlayOp = REDUCED ? want : bigPlayOp + (want - bigPlayOp) * (1 - Math.exp(-dt / 130));
       put(bigPlay, 'opacity', bigPlayOp.toFixed(3));
+    }
+  }
+  if (bigPause) {
+    const want = bigPauseWant();
+    if (Math.abs(bigPauseOp - want) > 0.002) {
+      const dt = Math.min(FRAME_STEP, now - (bigPlayPrev || now));
+      bigPauseOp = REDUCED ? want : bigPauseOp + (want - bigPauseOp) * (1 - Math.exp(-dt / 130));
+      put(bigPause, 'opacity', bigPauseOp.toFixed(3));
     }
   }
   bigPlayPrev = now;
@@ -9047,6 +9218,8 @@ function frame(now: number) {
   // pressed node's fill is drawn from, and nothing at all with no bird held.
   if (last && (heldValue.size || (last.mix && last.mix.cutting) || cellNodes.some((c) => c.fillFrom >= 0))) paintHeld(last);
   const casting = runCast(now);
+  // (the widget's cuts follow the cast's sheets and fades, on the cast's own frames: round widget)
+  if (casting && cut) widgetCutFollow();
   runFlash(now);
   runCross(now);
 
@@ -9127,6 +9300,7 @@ function frame(now: number) {
       starDeg = d;
       starSvg.style.transform = `translateZ(${Z_INNER}px) rotate(${d}deg)`;
       if (coronaG) put(coronaG, 'transform', d ? `rotate(${(-d).toFixed(2)} ${C} ${C})` : '');
+      widgetCutFollow();
       uprightGlyphs();
       // the words are held upright against it, and their clear space is
       // reckoned again every fifteen degrees
@@ -9161,6 +9335,7 @@ function sizeControls(redraw = true) {
   square = null;
   unitPx = side / 1000;
   haloBlur();
+  if (WIDGET_VIEW) widgetWeights();
   const big = smallWindow.on && side < MINI_BIG_SIDE ? MINI_BIG_K : 1;
   const next = CTRL_R * (side < CTRL_SMALL_SIDE ? CTRL_SMALL_K : 1) * big;
   if (next === ctrlR && redraw) return;
@@ -9181,7 +9356,10 @@ function sizeControls(redraw = true) {
   }
   if (holdDim) put(holdDim, 'r', ctrlR);
   if (holdRing) put(holdRing, 'r', sweepR(ctrlR).toFixed(2));
-  for (const h of actionHalos) { put(h.wide, 'r', ctrlR); put(h.crisp, 'r', ctrlR); }
+  {
+    const keys = actionsNow();
+    actionHalos.forEach((h, i) => { const r = keys[i]?.at?.r ?? ctrlR; put(h.wide, 'r', r); put(h.crisp, 'r', r); });
+  }
   if (seedBox) put(seedBox, 'y', C + R_ACT + ctrlR - 3);
   cutDrawnFor = null;
   if (gCutFill) { clear(gCutFill); }
@@ -9223,6 +9401,23 @@ if (typeof ResizeObserver === 'function') new ResizeObserver(() => sizeControls(
  * the machine view's corner ring is small in a big window, and keeps its keys.
  */
 const MINI_BIG_SIDE = 220;
+
+/**
+ * **The widget's two weights** (round widget, the owner 12-19: "uniform stroke"): every line of the widget is
+ * `WIDGET_LINE_PX` CSS pixels wide on the screen whatever the frame's size, and never under one device pixel; Play
+ * and Next are `WIDGET_KEY_K` heavier. Said as the ring's units for the square of the moment (`--w-line`, `--w-key`),
+ * so every engine draws the same width (a non-scaling stroke was drawn at two different widths by two engines).
+ */
+const WIDGET_LINE_PX = 0.75;
+const WIDGET_KEY_K = 1.6;
+function widgetWeights(): void {
+  const line = Math.max(WIDGET_LINE_PX, 1 / (window.devicePixelRatio || 1));
+  const root = document.documentElement.style;
+  root.setProperty('--w-line', (line / unitPx).toFixed(3));
+  root.setProperty('--w-key', (line * WIDGET_KEY_K / unitPx).toFixed(3));
+  // and one device pixel, the floor of the ring's own weights (`look=ring`, index.html)
+  root.setProperty('--w-floor', (1 / (window.devicePixelRatio || 1) / unitPx).toFixed(3));
+}
 const MINI_BIG_K = 1.3;
 
 /**
@@ -9589,9 +9784,10 @@ if (!TV_VIEW) startPlaylists({
     return { svg, box: tiltEl.getBoundingClientRect() };
   },
 });
-if (!TV_VIEW) startGenres(control);
+if (!TV_VIEW && !WIDGET_VIEW) startGenres(control);
 startShellTilt(leanByDevice);
 
+widgetCutStart();
 buildRim();
 buildLive();
 sizeControls(false);
@@ -9662,7 +9858,7 @@ if (tvView && window.deepHouse) window.deepHouse.tv = () => tvView.state();
 if (!TV_VIEW && window.deepHouse) window.deepHouse.tvLine = () => tvFeed.lineSecond?.() ?? null;
 // the ledger's lines the transport has and does not say, written from now on
 // whether the view is ever opened or not
-if (!TV_VIEW) startScribe(control);
+if (!TV_VIEW && !WIDGET_VIEW) startScribe(control);
 
 /**
  * **The words' boxes are measured in the face they are drawn in** (R126). A
@@ -9690,6 +9886,9 @@ coarsePointer.watch(coarseChanged);
 resetCastState();
 startCast('open', null);
 requestAnimationFrame(frame);
+// **The widget's messages** (round widget, widget-host.ts): the framing page's play, pause and next are the ring's own
+// two keys pressed, and nothing else
+if (WIDGET_VIEW) startWidgetHost(control, { sounding: () => sounding(last), toggle: () => runAction('play'), next: () => runAction('skip') });
 
 // The engineer's face, for ?view=machine only — the same chunk the panel mark
 // fetches, asked for after the ring has drawn itself once so the sigil that

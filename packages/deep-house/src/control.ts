@@ -36,6 +36,7 @@ import type { HatsReading, ProgramFacts } from './bird-labels.ts';
 import { cleanSourceMix } from '@deep-house/engine/source-mix';
 import { keptDesk } from './desk-store.ts';
 import { TV_VIEW } from './tv-mode.ts';
+import { WIDGET_VIEW } from './widget-mode.ts';
 import { ON_WAVE, surfRowOf } from './surf.ts';
 import { exchangesOf } from './moments.ts';
 /** The conversation's parts that ink their lanes (`lanesOf`): its calls, its answers and its hand's marks; the ground's bowl rings under them all. */
@@ -1492,6 +1493,40 @@ export function createControl({ seed = 1, preset = 'auto', minutes = null }: Con
     return state.sink;
   }
 
+  /**
+   * **The widget's level** (round widget, `widget-host.ts`): on a widget's page alone, a gain between the mix and its
+   * sink, so the framing page's `volume` sets what leaves the page on every road, the element's included (an Apple
+   * phone will not let a page set an element's volume). Built with the sink it feeds, at the level last asked; every
+   * other page hands the mix its sink as ever, node for node.
+   */
+  let level: { node: GainNode; to: AudioNode | null } | null = null;
+  let levelAsked = 1;
+  /** How long a change of level takes to settle (s): a time constant, so a step is never a click. */
+  const LEVEL_TC = 0.04;
+  function outlet(): AudioNode | null {
+    const d = sink();
+    if (!WIDGET_VIEW) return d;
+    const c = ctx();
+    if (!level || level.node.context !== c || level.to !== d) {
+      if (level) { try { level.node.disconnect(); } catch (e) { /* already let go */ } }
+      const node = c.createGain();
+      node.gain.value = levelAsked;
+      node.connect(d ?? c.destination);
+      level = { node, to: d };
+    }
+    return level.node;
+  }
+  function setLevel(v: number): number {
+    levelAsked = clamp(Number.isFinite(v) ? v : 1, 0, 1);
+    if (level && level.node.context === state.ctx) {
+      const g = level.node.gain, t = level.node.context.currentTime;
+      g.cancelScheduledValues(t);
+      g.setValueAtTime(g.value, t);
+      g.setTargetAtTime(levelAsked, t, LEVEL_TC);
+    }
+    return levelAsked;
+  }
+
   function keepAlive(on: boolean) {
     // Only the element path has anything to keep alive: the direct one has no
     // element and the silent one has a gain node, which needs no play().
@@ -2265,7 +2300,8 @@ export function createControl({ seed = 1, preset = 'auto', minutes = null }: Con
   function media(r: Readout) {
     // Nothing is published until a hand has started the set: a restored tab
     // must not even advertise itself as something the system can play.
-    if (!state.userStarted) return;
+    // **Nor ever by the widget's page** (round widget): the tab, its card and its keys are the framing page's.
+    if (!state.userStarted || WIDGET_VIEW) return;
     const ms = typeof navigator !== 'undefined' && navigator.mediaSession;
     if (!ms) return;
     // **The line is the theme, and changes only with it** (Eugene, 10-19: over
@@ -2325,7 +2361,7 @@ export function createControl({ seed = 1, preset = 'auto', minutes = null }: Con
   const SEEK_STEP = 10;
 
   function mediaHandlers(again = false) {
-    if (handlersOn && !again) return;
+    if ((handlersOn && !again) || WIDGET_VIEW) return;
     const ms = typeof navigator !== 'undefined' && navigator.mediaSession;
     if (!ms || !ms.setActionHandler) return;
     handlersOn = true;
@@ -2803,7 +2839,7 @@ export function createControl({ seed = 1, preset = 'auto', minutes = null }: Con
       // happened. The set picks up there rather than at the theme's first bar.
       const from = clamp(state.position, 0, Math.max(0, playable() - 0.5));
       disposeMix('one was still alive when another was asked for');
-      const d = sink();
+      const d = outlet();
       // nothing judged in the first second of a set (`slowdown.ts`)
       settleSlowdowns();
       mine = createMix(c, { ...mixOpts(), destination: d ? d : c.destination, onTick: slowTick ?? undefined });
@@ -3530,7 +3566,7 @@ export function createControl({ seed = 1, preset = 'auto', minutes = null }: Con
       const here = linkHere(location.search, { pageDefault: PAGE_DEFAULT });
       if ((L.recipe ?? null) !== (here.recipe ?? null) || L.accompaniment !== here.accompaniment || L.development !== here.development) {
         const q = new URLSearchParams(search);
-        for (const name of ['view', 'out', 'latency', 'stress']) { const v = linkRaw(name, location.search); if (v !== null && !q.has(name)) q.set(name, v); }
+        for (const name of ['view', 'look', 'back', 'ink', 'out', 'latency', 'stress']) { const v = linkRaw(name, location.search); if (v !== null && !q.has(name)) q.set(name, v); }
         store();
         location.assign(`${location.pathname}?${q.toString()}${location.hash}`);
         return true;
@@ -3637,6 +3673,10 @@ export function createControl({ seed = 1, preset = 'auto', minutes = null }: Con
     journal,
     out: OUT,
     latencyHint: LATENCY,
+    /** **The widget's level**, 0 to 1, eased (`outlet`); on any other page it is asked of nothing and returns 1. */
+    setLevel(v: number): number { return WIDGET_VIEW ? setLevel(v) : 1; },
+    /** the level as the widget's gain holds it now (the asked one before any is built); 1 on any other page */
+    get level(): number { return WIDGET_VIEW ? (level ? level.node.gain.value : levelAsked) : 1; },
     /** Is the set heard (the element path): asked by the Apple app's shell after the system's audio services restarted. */
     checkSound(): void { checkSound('shell'); },
 
