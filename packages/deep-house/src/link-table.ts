@@ -36,8 +36,11 @@ import type { Development } from './development.ts';
  *             address writer's one rule, `withContext` in `control.ts`), so the bar, the browser's Share and Copy
  *             link give the same thing; never on a saved track, a playlist's link or the stored link
  *             (`normaliseLink`, `linkWrite`, which drop it).
+ *   `desk`   the machine view's instrument moves (`modifiers`, `src/modifiers.ts`): what a hand moved on an
+ *             instrument's lines, played from the next note. Not a sound row (nothing planned reads it), kept as given
+ *             by the writer, and written by the desk on every move; never on a saved track or a playlist's link.
  */
-export type LinkClass = 'sound' | 'place' | 'view' | 'bypass' | 'private' | 'list' | 'context';
+export type LinkClass = 'sound' | 'place' | 'view' | 'bypass' | 'private' | 'list' | 'context' | 'desk';
 
 /** One parameter the page reads. */
 export interface LinkRow {
@@ -96,6 +99,8 @@ export const LINK_ROWS: readonly LinkRow[] = Object.freeze([
   // pass 2 of trance-drawn (11-04): a groove sketch for his A/B (`src/groove-sketch.ts`)
   { name: 'groove', class: 'private', absent: 'the theme\'s own kit', written: 'never; kept as given, read as the plans are made (the private tier only): `uplifting` (the off-beat hat opened, a clap on two and four, the sixteenths quieter, the kick 1.5 dB down)' },
   { name: 'reach', class: 'private', absent: 'the style\'s own reach (house-v2: 0, today\'s band); a release build never reads it', written: 'only by the private tier\'s slider in the machine view; kept as given' },
+  // the machine view's instrument moves on the address (`src/modifiers.ts`): `voice.path:value`, a comma between
+  { name: 'modifiers', class: 'desk', absent: 'the instrument moves this browser kept (none on a fresh one)', written: 'by the desk on every instrument move and RESET, while any line is moved; taken off when none is. Read once as the page opens, in place of the kept moves' },
   // round audio-slack: a check's render made to fall behind, for the slowdown watch (`src/render-stress.ts`)
   { name: 'stress', class: 'view', absent: 'no stress', written: 'never; kept as given, read once as the context is made; never on a shared link' },
 ]);

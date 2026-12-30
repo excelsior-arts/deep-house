@@ -32,6 +32,7 @@ import { reportFaults } from './fault-report.ts';
 import { report, aBug, addressFlood } from './ledger.ts';
 import { createControl, LANES, romanNumeral } from './control.ts';
 import { deskSerial, deskSets, keptDesk, watchDesk } from './desk-store.ts';
+import { adoptAddressModifiers } from './modifiers.ts';
 import { laneMarks } from './lane-marks.ts';
 import { BY_NAME, rowOfTimbre } from '@deep-house/engine/voices';
 import { readMidi } from './midi/settings.ts';
@@ -1602,6 +1603,8 @@ const SECTION: Record<string, { short: string; dash: string | null; op: number }
 // a playlist link is read, saved and taken off the address before the transport reads it (PLAN-LIBRARY §3)
 // (the TV's page is told its place by the phone's, and takes no link of its own: tv-view.ts)
 const listRefused = TV_VIEW ? null : openListLink();
+// `?modifiers=`: the address's instrument moves go in the kept desk before anything reads it (`modifiers.ts`)
+if (!TV_VIEW) adoptAddressModifiers();
 const control = createControl();
 placeAskOf = () => control.placeAsk();
 if (listRefused) control.linkProblems.push(listRefused);

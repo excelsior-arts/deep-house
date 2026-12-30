@@ -132,7 +132,7 @@ const dropped = (name: string) => {
   const row = ROW[name];
   if (!row) return false;
   if (name === 'reach') return false;
-  return row.class === 'view' || row.class === 'bypass' || row.class === 'private' || row.class === 'list' || row.class === 'context' || name === 'bar';
+  return row.class === 'view' || row.class === 'bypass' || row.class === 'private' || row.class === 'list' || row.class === 'context' || row.class === 'desk' || name === 'bar';
 };
 
 /** A number in one form (`0.50` and `0.5` are `0.5`); anything else as given. */

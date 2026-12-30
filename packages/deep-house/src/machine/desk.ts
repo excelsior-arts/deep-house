@@ -90,6 +90,7 @@ import { clearStage, roomOf, setStageParam, stageLine, stageMoves } from '@deep-
 import type { StageHow, StageMove } from '@deep-house/engine/stage';
 import { BY_NAME } from '@deep-house/engine/voices';
 import { keptDesk, writeDesk } from '../desk-store.ts';
+import { writeAddressModifiers } from '../modifiers.ts';
 import type { KeptDesk } from '../desk-store.ts';
 
 /** The master's five bands a hand may lean, by the path the master's handle names. */
@@ -445,7 +446,20 @@ function makeDesk(control: Control): Desk {
     keeping = true;
     queueMicrotask(() => { keeping = false; writeDesk(desk.kept()); });
   };
-  const moved = () => { snap = { bands: { ...bands }, waits: owed ? { ...owed.bands } : {}, device: deviceMoves(), stage: stageMoves(), aside }; changed(); };
+  // **The address says the instrument moves** (`?modifiers=`, `modifiers.ts`): the moved lines and the ones kept aside,
+  // written once a turn on any change, a restore and another tab's RESET included
+  let addressing = false;
+  const addressed = () => {
+    if (addressing) return;
+    addressing = true;
+    queueMicrotask(() => {
+      addressing = false;
+      const all: Record<string, Record<string, number>> = {};
+      for (const from of [aside.device, deviceMoves()]) for (const [v, ls] of Object.entries(from)) all[v] = { ...(all[v] ?? {}), ...ls };
+      writeAddressModifiers(all);
+    });
+  };
+  const moved = () => { snap = { bands: { ...bands }, waits: owed ? { ...owed.bands } : {}, device: deviceMoves(), stage: stageMoves(), aside }; changed(); addressed(); };
 
   const mix = () => control.state.mix;
   const paramOf = (band: Band) => {
