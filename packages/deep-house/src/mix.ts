@@ -35,10 +35,10 @@ import { resolveSettings, settingsOf } from '@deep-house/engine/settings';
 import { prepareVoices } from '@deep-house/engine/voices';
 import { lateInfo, noteTransportStart, Offline, latencies } from '@deep-house/engine/dsp';
 import { freeRingSeconds } from './musical-time.ts';
-import { seamPlan, seamFromHere, mixPointSeconds, blendBarsFor, blendAsked, compilePerformance, programOf, PHRASE_BARS, ROOM_BARS, seamTempo, glideBarsFor, rideInRoom, lineWithRoom, handSeamBars, playsKick, sameFormTime, noteKnobs, freeSides, freeSeamBars, isFree, splitSeamBars, ownClocks, listPull } from './performance.ts';
-import type { SeamTempo, HandSeamBars } from './performance.ts';
+import { seamPlan, seamFromHere, mixPointSeconds, blendBarsFor, blendAsked, compilePerformance, programOf, PHRASE_BARS, ROOM_BARS, seamTempo, glideBarsFor, rideInRoom, lineWithRoom, handSeamBars, handSeamAt, playsKick, sameFormTime, noteKnobs, freeSides, freeSeamBars, isFree, splitSeamBars, ownClocks, listPull } from './performance.ts';
+import type { SeamTempo, HandSeam, HandSeamBars } from './performance.ts';
 import {
-  applyBypass, readBypass, seamCurves, setOptions, swapAfterBars, themeSeed, splitSwap, tailSeconds, seamShape, leadFor,
+  applyBypass, readBypass, seamCurves, setOptions, swapAfterBars, themeSeed, splitSwap, tailSeconds, seamShape, leadFor, mainEntry,
   presetOfTheme as presetOfThemeOf, setLayout as setLayoutOf, layOut as layOutOf,
 } from './set-plan.ts';
 import type { Bypass, MixOptions, SetPlan, SetTrack, Track, SeamShape } from './set-plan.ts';
@@ -162,7 +162,7 @@ export function scheduleTransition(
   ctx: BaseAudioContext, from: Deck, to: Deck, at: number, bars: number, barSeconds: number,
   opts: Partial<MixOptions>, sum: GainNode | null = null, cut = false, writeFrom: number | null = null,
   sumLine: Line | null = null, split: { ringS: number } | null = null,
-  { handed = false, swapAt: kept = null }: { handed?: boolean; swapAt?: number | null } = {},
+  { handed = false, swapAt: kept = null, entryS = 0 }: { handed?: boolean; swapAt?: number | null; entryS?: number } = {},
 ) {
   // The music both decks are playing: a seam's numbers are the style's, and a
   // deck carries the style its theme was planned in. On two clocks the low end
@@ -171,7 +171,7 @@ export function scheduleTransition(
   // **A hand-over between two tracks** (round mix-voices): every seam on two clocks, and one a hand or a playlist
   // asked for (`handed`), out of a metered record; never a cut, never the set's own beat-matched seam. Its swap is on
   // the arriving phrase line (`seamLead`) and its curves are its way's (`seamShape`).
-  const shape = !cut && (split || handed) && !isFree(from.track) ? shapeOf(from, to, at, bars, barSeconds, !!split, swapAfterBars(bars, o), o) : null;
+  const shape = !cut && (split || handed) && !isFree(from.track) ? shapeOf(from, to, at, bars, barSeconds, !!split, swapAfterBars(bars, o), o, entryS) : null;
   // A seam swaps a fixed number of bars in. A cut begins on a beat, so its
   // swap is a *line* rather than a count: the first bar line after the cut,
   // which is where a downbeat is and where a bass belongs. A join keeps the swap it joined (`kept`).
@@ -211,9 +211,9 @@ export function scheduleTransition(
 /** Each deck's own seconds a context second at an instant (a held record's at its rate). */
 const rateOf = (d: Deck, t: number): number => deckThemeTime(d, t + 1) - deckThemeTime(d, t);
 
-function shapeOf(from: Deck, to: Deck, at: number, bars: number, barSeconds: number, split: boolean, least: number, o: MixOptions): SeamShape {
+function shapeOf(from: Deck, to: Deck, at: number, bars: number, barSeconds: number, split: boolean, least: number, o: MixOptions, entryS: number): SeamShape {
   const atInFrom = deckThemeTime(from, at), fromRate = rateOf(from, at);
-  const lead = leadFor(from.track, to.track, atInFrom, fromRate, bars, barSeconds, least, o);
+  const lead = leadFor(from.track, to.track, atInFrom, fromRate, bars, barSeconds, least, o, entryS);
   return seamShape({
     from: from.track, to: to.track, fromProgram: from.program, toProgram: to.program,
     fromBpm: (60 * fromRate) / from.track.beat, bars, barSeconds, split, lead,
@@ -897,6 +897,17 @@ export function createMix(ctx: AudioContext, opts: Partial<MixOptions> = {}) {
   const heardBeat = (d: Deck, at: number): number => (freeDeck(d) ? d.program.beat
     : d.held && at >= d.held.at ? d.program.beat * d.held.rate : clock!.spbAt(clock!.beatAt(at)) / (d.perBeat ?? 1));
 
+  // --- how long an asked mix takes (`mixsec`, round mixsec) -------------------
+  /** the seconds stated for the changes a hand asks for from here (`setMixSeconds`), or null: the style's own */
+  let mixSeconds: number | null = null;
+  /** the hand's seconds as they stand, read once as a move is asked and carried with it to its seam */
+  const handNow = (): HandSeam | undefined => handSeamAt(o.handSeam, mixSeconds);
+  /**
+   * The line a move in place begins on, in bars: a phrase, which is a promise about what follows; the next bar where the
+   * asked mix is shorter than the style's own, since a phrase's wait is most of what a short mix is asked to be rid of.
+   */
+  const handLine = (): number => (mixSeconds != null && !!o.handSeam && mixSeconds < o.handSeam.swapSeconds ? 1 : PHRASE_BARS);
+
   // --- a playlist's clock (round pl-clock) -----------------------------------
   //
   // **While a playlist plays, its tracks play at the list's tempo** (his word 10-26): the page hands the list's
@@ -1061,6 +1072,10 @@ export function createMix(ctx: AudioContext, opts: Partial<MixOptions> = {}) {
    */
   let fromTop: Place | null = null;
   const askedFromTop = (p: Place) => !!fromTop && samePlace(fromTop, p);
+  /** **The place the last cast asked to enter at its first main part** (`cast`'s `main`, round mixsec), or null: every other theme enters at its top. */
+  let fromMain: Place | null = null;
+  /** where an arriving plan enters when it does not enter in place, in its own seconds */
+  const entryOf = (track: SetTrack): number => (fromMain && samePlace(fromMain, placeOf(track)) ? mainEntry(track) : 0);
 
   /**
    * Cancel whatever move is in flight, completely: it will find its number has
@@ -1620,8 +1635,10 @@ export function createMix(ctx: AudioContext, opts: Partial<MixOptions> = {}) {
    * the record's own seam (`cast`'s `atSeam`), so the record's last phrase
    * plays whole (chillstep-ends, his word 10-29: *"both chillstep songs in
    * Drive playlist were chopped in the end after we reduced length"*).
+   *
+   * `seconds` are the hand's, as they stood when the move was asked (`handNow`).
    */
-  function handOver(arriving: SetTrack, unit: number, floor: LineFloor | null = null) {
+  function handOver(arriving: SetTrack, unit: number, floor: LineFloor | null = null, seconds: HandSeam | undefined = o.handSeam) {
     const m = current!.perBeat ?? 1;
     const bs = current!.track.barSeconds;
     const from = Math.max(deckThemeTime(current!, handFloor()), floor && floor.deck === current ? floor.at : 0);
@@ -1632,7 +1649,7 @@ export function createMix(ctx: AudioContext, opts: Partial<MixOptions> = {}) {
     // a free record's beat is its own: the hand's bars are counted in its own four-second bars (`freeSeamBars` lays them)
     const spbLine = freeDeck(current!) ? current!.program.beat : heardBeat(current!, lineAt) * m;
     const spb = r.ride > 0 ? (r.glide === 0 ? playBeat(arriving) * m : spbLine / r.ridden) : spbLine;
-    const hand = handSeamBars(o.handSeam, (spb * 4) / m, o.harmonicCross, o.swapAfterBars);
+    const hand = handSeamBars(seconds, (spb * 4) / m, o.harmonicCross, o.swapAfterBars);
     const s = r.ride > 0
       ? seamFromHere(current!.track, (line.bar + r.ride) * bs, arriving, { unit: 1, most: hand.blend })
       : seamFromHere(current!.track, from, arriving, { unit, most: hand.blend });
@@ -1647,7 +1664,7 @@ export function createMix(ctx: AudioContext, opts: Partial<MixOptions> = {}) {
    * so what the face is told at the drop is what the seam does, and a landing
    * that takes longer than its line is the one case the numbers move.
    */
-  function foresee(arriving: SetTrack, unit: number, cut: boolean, kind: MixWait['kind'], floor: LineFloor | null = null): { at: number; swapAt: number; end: number; heardAt: number } {
+  function foresee(arriving: SetTrack, unit: number, cut: boolean, kind: MixWait['kind'], floor: LineFloor | null = null, seconds: HandSeam | undefined = o.handSeam): { at: number; swapAt: number; end: number; heardAt: number } {
     const now = ctx.currentTime;
     // A pull inside a hand-over joins it (`joinBlend`, `keepRide`), and so
     // does a cast (round MIX-X5): the swap and the end are the hand-over's
@@ -1660,7 +1677,7 @@ export function createMix(ctx: AudioContext, opts: Partial<MixOptions> = {}) {
       const swapAt = lineAfter(current!, at + 1e-3, current!.track.barSeconds);
       return { at: swapAt, swapAt, end: swapAt, heardAt: Math.max(swapAt, now) };
     }
-    const { m, lineAt, rule, r, spbLine, spb, hand, s } = handOver(arriving, unit, floor);
+    const { m, lineAt, rule, r, spbLine, spb, hand, s } = handOver(arriving, unit, floor, seconds);
     // A far jump is ridden in the room the record has left past the line
     // (`rideInRoom`, round MIX-X3), and the blend begins where the ride ends:
     // as many seconds past the line as the glide takes over the ride's bars,
@@ -1677,12 +1694,12 @@ export function createMix(ctx: AudioContext, opts: Partial<MixOptions> = {}) {
     const barSeconds = fs ? fs.barSeconds : (spb * 4) / m;
     const bars = fs ? fs.bars : s.bars;
     // the hand's swap is seconds, counted again in the bar the curves are laid on
-    const handOn = fs ? handSeamBars(o.handSeam, barSeconds, o.harmonicCross, o.swapAfterBars) : hand;
-    const least = swapAfterBars(bars, rule.kind === 'split' ? splitSwap({ swapAfterBars: handOn.swap }) : { swapAfterBars: handOn.swap });
+    const handOn = fs ? handSeamBars(seconds, barSeconds, o.harmonicCross, o.swapAfterBars) : hand;
+    const least = swapAfterBars(bars, rule.kind === 'split' ? splitSwap({ swapAfterBars: handOn.swap, swapStated: !!seconds?.stated }) : { swapAfterBars: handOn.swap });
     // a hand-over between two tracks out of a metered record swaps on the arriving phrase line (`leadFor`), as `scheduleTransition` lays it
     // (a bird's move in place keeps the hand's swap on one clock: it is the same track, not a hand-over between two)
     const lead = !freeDeck(current!) && rule.kind !== 'free' && (rule.kind === 'split' || !movesInPlace(arriving))
-      ? leadFor(current!.track, arriving, s.at, (current!.track.beat * m) / spb, bars, barSeconds, least, seamOptions(handOn)) : least;
+      ? leadFor(current!.track, arriving, s.at, (current!.track.beat * m) / spb, bars, barSeconds, least, seamOptions(handOn), movesInPlace(arriving) ? 0 : entryOf(arriving)) : least;
     const swapAt = at + lead * barSeconds;
     const end = at + bars * barSeconds;
     // nothing glides after a seam with a free side: the tempo, such as it is, is heard at the swap
@@ -1709,8 +1726,8 @@ export function createMix(ctx: AudioContext, opts: Partial<MixOptions> = {}) {
    * the face draws the node's fill from; the birds draw theirs whatever the
    * kind. A spell asked into the set's own seed is a spell's wait as before.
    */
-  function askWait(kind: MixWait['kind'], arriving: SetTrack, unit: number, cut: boolean, into: Place, floor: LineFloor | null = null): void {
-    const { at, swapAt, end, heardAt: heard } = foresee(arriving, unit, cut, kind, floor);
+  function askWait(kind: MixWait['kind'], arriving: SetTrack, unit: number, cut: boolean, into: Place, floor: LineFloor | null = null, seconds: HandSeam | undefined = o.handSeam): void {
+    const { at, swapAt, end, heardAt: heard } = foresee(arriving, unit, cut, kind, floor, seconds);
     const carries: MixWait['kind'] = kind === 'spell' && into.seed !== masterSeed ? 'cast' : kind;
     wait = { askedAt: ctx.currentTime, swapAt, heardAt: heard, plan: planOf(swapAt, heard), kind: carries, laid: false };
     askedSeam = { of: wait, at, end };
@@ -1843,7 +1860,7 @@ export function createMix(ctx: AudioContext, opts: Partial<MixOptions> = {}) {
     if (fs?.jump) moveGrid(clock!.beatAt(at), 0, (b) => clock!.jump(b, playBeat(next)));
     if (fs) bars = fs.bars;
     // ...and a hand's swap and cross, which are seconds, counted again in that bar
-    if (fs && hand) hand = handSeamBars(o.handSeam, fs.barSeconds, o.harmonicCross, o.swapAfterBars);
+    if (fs && hand) hand = handSeamBars(hand.of, fs.barSeconds, o.harmonicCross, o.swapAfterBars);
     // MEASURED: nothing changes tempo across a seam. The grid is held where it
     // stands for the length of the blend — a seam that begins in the middle of
     // a glide keeps whatever the glide had reached — and the arriving theme is
@@ -1862,12 +1879,12 @@ export function createMix(ctx: AudioContext, opts: Partial<MixOptions> = {}) {
     const top = askedFromTop(to);
     if (top) fromTop = null;
     const inPlace = !top && to.seed === masterSeed && to.index === n && to.strategy === (o.strategy ?? DEFAULT_STRATEGY);
-    const entry = inPlace ? sameFormTime(current!.track, next, Math.max(0, deckThemeTime(current!, at))) : 0;
+    const entry = inPlace ? sameFormTime(current!.track, next, Math.max(0, deckThemeTime(current!, at))) : entryOf(next);
     startDeck(ctx, incoming, at + stage, entry + stage);
     // A hand's seam swaps and crosses on its own bars (`set.handSeam`, round
     // MIX-X3); the set's own, and a cut, on the planned seam's.
     transition = { ...scheduleTransition(ctx, current!, incoming, at, bars, barSeconds, seamOptions(hand), mixOut, cut, at + stage, sumLine,
-      split ? { ringS: tailOf(current!.track).ringSeconds } : null, { handed: hand != null && !inPlace }), rule: tempo, hand };
+      split ? { ringS: tailOf(current!.track).ringSeconds } : null, { handed: hand != null && !inPlace, entryS: inPlace ? 0 : entry }), rule: tempo, hand };
     // **A record with nothing left under the blend hands over at full** (round
     // MIX-X1). The arriving theme fades up from nothing over the blend's first
     // bars so that it comes in under a record that is still playing; where the
@@ -1907,7 +1924,7 @@ export function createMix(ctx: AudioContext, opts: Partial<MixOptions> = {}) {
     const to = placeOf(t);
     return !askedFromTop(to) && to.seed === masterSeed && to.index === n && to.strategy === (o.strategy ?? DEFAULT_STRATEGY);
   };
-  const seamOptions = (hand: HandSeamBars | null) => (hand ? { ...o, swapAfterBars: hand.swap, harmonicCross: hand.cross } : o);
+  const seamOptions = (hand: HandSeamBars | null) => (hand ? { ...o, swapAfterBars: hand.swap, harmonicCross: hand.cross, ...(hand.of?.stated ? { swapStated: true } : {}) } : o);
 
   // Where this theme's own hand-over falls, in its own seconds. A seam is a
   // function of the plan alone — the theme, the blend it rolled, the line it
@@ -1965,9 +1982,12 @@ export function createMix(ctx: AudioContext, opts: Partial<MixOptions> = {}) {
    * @param resolve where the move goes, asked at the ask and after the wait
    * @param kind which move this is, for `supersede` and the ledger
    * @param unit the line a hand-over begins on, in bars; a cut takes a beat
+   * @param seconds the hand's seconds, as they stand at the ask: the forecast and the seam read this one number, and a
+   *   length stated after it moves neither. A playlist's own next track hands the style's (`cast`'s `own`)
    */
   async function move(resolve: () => Place, kind: NonNullable<typeof moving>['kind'], unit = 1, asked: MixWait['kind'] = kind === 'cut' ? 'skip' : kind as MixWait['kind'],
-    said: ((arriving: SetTrack) => void) | null = null, floor: LineFloor | null = null, landNow = false): Promise<TransportPoint | null> {
+    said: ((arriving: SetTrack) => void) | null = null, floor: LineFloor | null = null, landNow = false,
+    seconds: HandSeam | undefined = handNow()): Promise<TransportPoint | null> {
     if (!running || !current) return null;
     const cut = kind === 'cut';
     const token = supersede(kind);
@@ -1988,13 +2008,13 @@ export function createMix(ctx: AudioContext, opts: Partial<MixOptions> = {}) {
       if (said) said(arriving);
       nextPlan = arriving;
       // The wait begins at the ask, from the line this move will take.
-      askWait(asked, arriving, unit, cut, dest, floor);
+      askWait(asked, arriving, unit, cut, dest, floor, seconds);
       // The landing is built before a deck is: a theme nobody has warmed renders
       // its piano's strings on the scheduling tick otherwise, which is the one
       // thing a hand-over must not do to the theme that is still playing — and
       // where it lands: a move in place lands where the record is.
       const landsAt = dest.seed === masterSeed && dest.index === n && !askedFromTop(dest)
-        ? sameFormTime(current!.track, arriving, Math.max(0, deckThemeTime(current!, handFloor()))) : 0;
+        ? sameFormTime(current!.track, arriving, Math.max(0, deckThemeTime(current!, handFloor()))) : entryOf(arriving);
       await readyEnough(arriving, landsAt);
       if (stale()) return null;
       // A seam in flight lands at once — the theme that was arriving is the
@@ -2064,7 +2084,7 @@ export function createMix(ctx: AudioContext, opts: Partial<MixOptions> = {}) {
       // (`set.handSeam`, round MIX-X3: the swap about fourteen seconds in, the
       // blend twice that, no longer than the record has left), and the blend
       // from where the ride ends.
-      const ho = handOver(arriving, unit, floor);
+      const ho = handOver(arriving, unit, floor, seconds);
       // **A far jump is ridden first** (`seamTempo`): from the line, the grid
       // takes the record towards the arriving theme's tempo, and the blend
       // begins where the ride ends, on a bar line of the record. **In the room
@@ -2165,7 +2185,7 @@ export function createMix(ctx: AudioContext, opts: Partial<MixOptions> = {}) {
       // to hand over there, and so does the move (round MIX-X3; it used to read
       // the floor, so a pull two bars before the seam went in place onto the
       // seam's own line).
-      const line = lineWithRoom(Math.max(0, from) / bs, [PHRASE_BARS, 1], current.track.bars) * bs;
+      const line = lineWithRoom(Math.max(0, from) / bs, handLine() > 1 ? [handLine(), 1] : [1], current.track.bars) * bs;
       if (line >= seamOfRecord().at - 1e-6) return next;
       // **And the same place in the plan asked must have room of its own**
       // (round MIX-X3; Eugene, 10-02, seed 1 at 4:50 of a 5:50 theme, Ember to
@@ -2331,10 +2351,10 @@ export function createMix(ctx: AudioContext, opts: Partial<MixOptions> = {}) {
     // own, laid from its first instant, and the grid under them is about to be the arriving theme's)
     const entry = sameTheme
       ? sameFormTime(old.track, arriving, Math.max(0, deckThemeTime(old, when)))
-      : freeDeck(fresh) ? Math.max(0, when - at)
+      : entryOf(arriving) + (freeDeck(fresh) ? Math.max(0, when - at)
       // (a theme on its own clock past a jump plays its seconds at the rate it is aimed at)
       : offGrid(current) ? (Math.max(0, when - at) * fresh.program.beat) / playBeat(arriving)
-      : Math.max(0, clock.beatAt(when) - clock.beatAt(at)) * gridBeat(fresh);
+      : Math.max(0, clock.beatAt(when) - clock.beatAt(at)) * gridBeat(fresh));
     startDeck(ctx, fresh, when, entry);
     letGo(old, 0.08);
     incoming = fresh;
@@ -2345,7 +2365,7 @@ export function createMix(ctx: AudioContext, opts: Partial<MixOptions> = {}) {
     // a free record's blend is on its own bar, as it was laid (`freeSeamBars`); the grid's otherwise
     const barSeconds = offGrid(current) ? (transition.end - at) / bars : (clock.spbAt(clock.beatAt(at)) * 4) / m;
     transition = { ...scheduleTransition(ctx, current, fresh, at, bars, barSeconds, seamOptions(hand), mixOut, false, when, sumLine,
-      current.held ? { ringS: tailOf(current.track).ringSeconds } : null, { handed: hand != null && !movesInPlace(arriving), swapAt }), rule: joined, hand };
+      current.held ? { ringS: tailOf(current.track).ringSeconds } : null, { handed: hand != null && !movesInPlace(arriving), swapAt, entryS: movesInPlace(arriving) ? 0 : entryOf(arriving) }), rule: joined, hand };
     aim = dest;
     nextPlan = null;
     planAhead();
@@ -2365,7 +2385,9 @@ export function createMix(ctx: AudioContext, opts: Partial<MixOptions> = {}) {
     // The record's seam lines and holes were written for a blend that is not
     // coming: taken back, or its fade-out would still play at the old seam's
     // end — a hole of silence (Eugene on 69fccab, a second ask inside a ride).
-    if (transition && current && !retiring) claim(ctx, current, seconds, `buses.${o.bassGroup}.dry.gain`);
+    // (a seam not yet swapped is the record's to take back whatever plays out under it: an ask inside the tail of the
+    // hand-over before leaves that tail as `retiring`, and the record kept a fade to nothing, round mixsec)
+    if (transition && current && (incoming || !retiring)) claim(ctx, current, seconds, `buses.${o.bassGroup}.dry.gain`);
     if (incoming) letGo(incoming, seconds);
     if (retiring) letGo(retiring, seconds);
     incoming = null;
@@ -3059,11 +3081,18 @@ export function createMix(ctx: AudioContext, opts: Partial<MixOptions> = {}) {
     // and not on the next bar line after the ask, so the record's last phrase
     // plays whole, as it does where the set hands over on its own.
     //
+    // `own` is a change no hand asked for (a playlist's hand-over at a track's
+    // end, `atSeam` among them): it takes the style's seconds, whatever mix
+    // length a hand has stated (`setMixSeconds`).
+    //
+    // `main` brings the theme in at its first main part (`mainEntry`) and not
+    // at its top: a framing page's ask (round mixsec), and nobody else's.
+    //
     // `now` is a press (a playlist's Next or Back, a journal walk): asked
     // inside a blend that is bringing this very place, it lands that blend at
     // once rather than joining it (his word 11-03, `move`'s `landNow`).
-    cast(seed: string | number, { spell, themeIndex = 0, strategy, recipe = o.recipe, top = false, atSeam = false, now = false }: {
-      spell?: Partial<Spell> | null; themeIndex?: number; strategy?: string | Strategy | null; recipe?: Recipe | null; top?: boolean; atSeam?: boolean;
+    cast(seed: string | number, { spell, themeIndex = 0, strategy, recipe = o.recipe, top = false, atSeam = false, own = atSeam, main = false, now = false }: {
+      spell?: Partial<Spell> | null; themeIndex?: number; strategy?: string | Strategy | null; recipe?: Recipe | null; top?: boolean; atSeam?: boolean; own?: boolean; main?: boolean;
       now?: boolean;
     } = {}): Promise<TransportPoint | null> {
       if (!running || !current) return Promise.resolve(null);
@@ -3085,6 +3114,7 @@ export function createMix(ctx: AudioContext, opts: Partial<MixOptions> = {}) {
       // The spell a cast names is what the hand has asked for from here.
       if (spell !== undefined && spellWanted !== undefined) spellWanted = under;
       fromTop = top ? wish(place) : null;
+      fromMain = main ? wish(place) : null;
       // **The aim moves at the ask**, so a press made while the new set is
       // being built counts from the theme it arrives on.
       aim = place;
@@ -3094,7 +3124,7 @@ export function createMix(ctx: AudioContext, opts: Partial<MixOptions> = {}) {
       return move(() => wish(place), 'cast', 1, 'cast', (arriving) => note('cast', 'a cast was asked for', {
         from, to: next, theme: i + 1, bpm: arriving.bpm, key: arriving.key.name, room: arriving.presetLabel,
         ...(floor ? { atSeam: +floor.at.toFixed(2) } : {}),
-      }), floor, now);
+      }), floor, now, own ? o.handSeam : handNow());
     },
     /**
      * The spell the set is cast under, changed while it plays.
@@ -3158,7 +3188,7 @@ export function createMix(ctx: AudioContext, opts: Partial<MixOptions> = {}) {
       // at the bar the record is at (`beginTransition`), and not the next
       // theme from its intro — or the place a skip or a cast is already
       // aiming at, which has not begun, from its start.
-      return move(inPlace, 'spell', PHRASE_BARS);
+      return move(inPlace, 'spell', handLine());
     },
     /**
      * **The engine the set is played under, changed while it plays.**
@@ -3208,7 +3238,7 @@ export function createMix(ctx: AudioContext, opts: Partial<MixOptions> = {}) {
         return Promise.resolve(null);
       }
       note('engine', `the engine was set to ${next.id}`, { from: was ?? DEFAULT_STRATEGY, into: onward().index + 1 });
-      return move(onward, 'engine', PHRASE_BARS);
+      return move(onward, 'engine', handLine());
     },
     /** The engine this set is planning under, and the one it has been asked for. */
     get strategy() {
@@ -3494,7 +3524,7 @@ export function createMix(ctx: AudioContext, opts: Partial<MixOptions> = {}) {
       const engine = want.strategy !== h.strategy || want.style !== h.style;
       if (engine || !sameSpell(want.spell, h.spell) || want.reach !== h.reach) {
         note('transport', 'a seek laid the hand\'s ask again from where it landed', { kind: engine ? 'engine' : 'spell', theme: n + 1 });
-        void move(engine ? onward : inPlace, engine ? 'engine' : 'spell', PHRASE_BARS);
+        void move(engine ? onward : inPlace, engine ? 'engine' : 'spell', handLine());
       }
       emit();
       return seconds;
@@ -3539,8 +3569,38 @@ export function createMix(ctx: AudioContext, opts: Partial<MixOptions> = {}) {
         return Promise.resolve(null);
       }
       note('spell', 'the reach was set', { reach: r, from: reachOf(o.reach), theme: n + 1 });
-      return move(inPlace, 'spell', PHRASE_BARS);
+      return move(inPlace, 'spell', handLine());
     },
+    /**
+     * **The change on its way let go, the record kept** (round mixsec): a hand that asked for another track and then for
+     * the one still playing, before the swap (rooms walked through and back), is asking for nothing: whatever was being
+     * prepared, armed or blended goes in a short fade and the record plays on where it is. A cast into the record's own
+     * place did the one half: armed, it dropped the seam and left the page waiting for an arrival; inside the blend it
+     * brought the same track in again from its top. Past the swap there is nothing on its way.
+     */
+    stay(): void {
+      if (!running || !current) return;
+      const armed = !!incoming;
+      supersede();
+      aim = null;
+      fromTop = null;
+      fromMain = null;
+      spellWanted = undefined;
+      reachWanted = undefined;
+      engineWanted = null;
+      note('transport', 'the change on its way was let go, and the record stays', { theme: n + 1, armed });
+      if (armed) dropSeam(0.3);
+      else {
+        nextPlan = null;
+        planAhead();
+      }
+      emit();
+    },
+    /**
+     * **How long a mix a hand asks for takes** (`mixsec`, round mixsec), in seconds to where the arriving track takes
+     * over: read by the next ask and by nothing in flight. `null`, and the style's own number, is the style's own.
+     */
+    setMixSeconds(seconds: number | null): void { mixSeconds = seconds; },
     /** the reach the playing theme was planned at */
     get reach() {
       return reachOf(o.reach);
@@ -3674,7 +3734,7 @@ export interface RenderMixOptions {
 /** a hand's seam numbers at a bar (`handSeamBars`), as the transport's `seamOptions` hands them */
 const handOptions = (o: MixOptions, barSeconds: number): MixOptions => {
   const h = handSeamBars(o.handSeam, barSeconds, o.harmonicCross, o.swapAfterBars);
-  return { ...o, swapAfterBars: h.swap, harmonicCross: h.cross };
+  return { ...o, swapAfterBars: h.swap, harmonicCross: h.cross, ...(o.handSeam?.stated ? { swapStated: true } : {}) };
 };
 
 export async function renderMix({

@@ -8,7 +8,7 @@ const T = process.argv[2];
 const { rowsAll, playedOnce } = await import(`${T}/packages/deep-house/tools/link-digest.ts`);
 const { programOf } = await import(`${T}/packages/deep-house/src/performance.ts`);
 const q = <X>(f: () => X): X => { const a = console.log, b = console.warn; console.log = () => {}; console.warn = () => {}; try { return f(); } finally { console.log = a; console.warn = b; } };
-const SN = new Set(['snare', 'snareBreak', 'snareBreakA', 'snareBreakTight', 'snareBreakFat', 'snareBreakDry', 'snareBreakBig']);
+const SN = new Set(['snare', 'snareBreak', 'snareBreakTight', 'snareBreakFat', 'snareBreakDry', 'snareBreakBig']);
 for (const row of rowsAll() as any[]) {
   if (row.group === 'lists' || row.themes) continue;
   const { plan } = q(() => playedOnce(row.link)) as any;

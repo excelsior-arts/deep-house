@@ -41,8 +41,8 @@ with one:
 
 | what | licence | where it is |
 |---|---|---|
-| [React](https://react.dev) 19.3.0 | [MIT](https://github.com/facebook/react/blob/main/LICENSE) | the machine view's own script, and nothing else |
-| [React DOM](https://react.dev) 19.3.0 | [MIT](https://github.com/facebook/react/blob/main/LICENSE) | the same |
+| [React](https://react.dev) 19.3.1 | [MIT](https://github.com/facebook/react/blob/main/LICENSE) | the machine view's own script, and nothing else |
+| [React DOM](https://react.dev) 19.3.1 | [MIT](https://github.com/facebook/react/blob/main/LICENSE) | the same |
 
 **They are in a script of their own and are fetched the moment somebody asks for
 that face, and at no other moment.** The ring's page does not carry them, does

@@ -44,8 +44,6 @@ export interface BigBeatOpts {
   spark: number;
   /** the key's scale name: the pickup's chord tones follow it */
   scaleName?: string | null;
-  /** the bass rig asked by the private switch (`rig=2`, his kick-follower), over the draw */
-  rig?: 1 | 2 | null;
   /** the recipe row the theme plays (pinned or drawn), where one does: an ensemble naming it is the theme's form (round bigbeat-recipes) */
   recipeId?: string | null;
   /**
@@ -102,8 +100,7 @@ const bassNote = (tpl: PlanEvent, bar: number, step: number, steps: number, midi
 /**
  * **The bass follows the kick** (his picture, 11-05: *"a bass rig that just follows the kick with some reese wobble for
  * gravity"*): in every bar the bass plays, a note on each kick held to the next, the bar's root, the filter breathing
- * `breathPerBar` times a bar from the bar line (the driven reese's movement controls). The private switch `rig=2`
- * plays it over the draw.
+ * `breathPerBar` times a bar from the bar line (the driven reese's movement controls).
  */
 export function followTheKick(events: PlanEvent[], bs: number, breathPerBar = 1): PlanEvent[] {
   const barOf = (e: PlanEvent) => Math.floor(e.t / bs + 1e-6);
@@ -123,7 +120,7 @@ export function followTheKick(events: PlanEvent[], bs: number, breathPerBar = 1)
 export function bigBeatForm<T extends Track>(track: T, opts: BigBeatOpts): BigBeatRead | null {
   const draw = drawBigBeat(opts.seed, opts.spark, opts.recipeId ?? null);
   const { ensemble, drawn, corner } = draw;
-  const rig = opts.rig === 2 ? 'follows' : opts.rig === 1 ? 'struck' : draw.rig;
+  const rig = draw.rig;
   // the library's rows, the ensemble's own over them
   const ROW: Record<string, Row> = { ...LIBRARY, ...ensemble.rows };
   const num = (row: string, k: string, d: number): number => { const v = ROW[row]?.[k]; return typeof v === 'number' ? v : d; };

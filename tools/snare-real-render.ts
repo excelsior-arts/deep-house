@@ -1,8 +1,7 @@
 // snare-real (11-05), scratch: windows of a link's theme rendered on a built site, headless and silent (an
 // OfflineAudioContext on the `out=silent` page), for the round's page and its pair checks. A trimmed copy of the
 // piano-pool renderer with:
-//   - `remap`: a voice to the voice it plays as ({ snareBreak: 'snareOld', snare: 'snareOld' } is local's snare), as
-//     the private switch `snare=` does it;
+//   - `remap`: a voice to the voice it plays as ({ snareBreak: 'snareOld', snare: 'snareOld' } is local's snare);
 //   - `down`: dB off the theme's trim, so a stem is read under the limiter;
 //   - `only`: the layers kept (the kit alone: ['kick', 'clap', 'hats', 'shaker', 'perc']); `voices`: a regex of voices.
 //

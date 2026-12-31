@@ -16007,8 +16007,13 @@ SCENARIOS.push({
     if (r.afterMoves !== r.first.renders) bad.push(`ten moves of a bird drew ${r.afterMoves - r.first.renders} covers`);
     if (!(r.travelled.renders > r.afterMoves)) bad.push('the colour travelled and no cover was drawn');
     if (off(hue(r.travelRim.rgb), hue(hex(r.travelled.hex))) > 20) bad.push(`the new cover's rim ${r.travelRim.rgb} is not the ring's ${r.travelled.hex}`);
-    const worst = Math.max(...r.travelled.serialise, ...r.travelled.raster);
-    if (worst > 30) bad.push(`a cover cost ${worst} ms in one task`);
+    // the writing is the page's own work and keeps its 30 ms; the raster is the engine's, and WebKit runs the
+    // drawing's three blooms in one step of 85-115 ms on this Mac (smooth-start, 11-03: why it is drawn out of
+    // sight, held above by `inFront`). Its test build read 1-3 ms until 12-20 and reads the real step since
+    // (98 and 107 ms on the night of 12-21), so the raster's line is a tripwire at twice that step
+    const wrote = Math.max(...r.travelled.serialise), drew = Math.max(...r.travelled.raster);
+    if (wrote > 30) bad.push(`a cover cost ${wrote} ms to write in one task (${r.travelled.serialise.join('/')})`);
+    if (drew > 200) bad.push(`a cover cost ${drew} ms to raster in one task (${r.travelled.raster.join('/')})`);
     return {
       ok: !bad.length,
       why: bad[0],
@@ -21799,6 +21804,256 @@ SCENARIOS.push({
   },
 });
 
+
+// **How long an asked mix takes** (round mixsec, `mixsec=`): the seconds until the arriving track takes over in a change
+// a hand asks for, in every build; a playlist's own hand-over at a track's end never reads it.
+const MIXSEC_LIST = 'seed=47004&v=2&theme=16&spell=em:0.36,ti:0.48,ze:0.63,ro:0.66,gl:0.05,ve:0.39,sp:0.19,lo:0.80&in=vibe';
+SCENARIOS.push({
+  name: 'mixsec=2 is taken over sooner than the default, a bird moved lands within three bars, the playlist\'s own hand-over is as long at either, and no link or store carries it',
+  area: 'seam',
+  query: `mixsec=2&${MIXSEC_LIST}`,
+  deadline: 150000,
+  page: body(`
+    await started();
+    await waitFor(() => ctl.playing && ctl.mix && ctl.mix.state.running, 10000);
+    const now = () => ctl.state.ctx.currentTime;
+    const laid = () => { const s = ctl.mix.state; return s.wait && s.wait.laid && s.seam && s.seam.laid ? s : null; };
+    const settled = () => waitFor(() => !ctl.mix.state.incoming && !ctl.mix.playingOut && ctl.mix.state.transition === 0, 40000);
+    const middle = async () => { ctl.seekTo(0.4, true); await sleep(1500); await settled(); };
+    // asked: the list's next track, and how long until it is the record
+    await middle();
+    const from = ctl.placeHeard, t0 = now();
+    ctl.skip();
+    await waitFor(() => laid(), 8000);
+    const said = laid() ? laid().wait.swapAt - t0 : null;
+    await waitFor(() => ctl.placeHeard !== from, 30000);
+    const quick = now() - t0, bars = Math.max(ctl.track.barSeconds, 2.4);
+    await sleep(600);
+    const address = location.search, link = ctl.linkPlaying(), stored = Object.values(localStorage).filter((v) => /mixsec/.test(v)).length;
+    await settled();
+    // the list's own hand-over, asked at the record's seam: as long whatever a hand has stated; then a hand's at the default
+    const own = async (s) => {
+      ctl.setMixSec(s);
+      await middle();
+      const at = ctl.seamAt;
+      ctl.seekTo((at - 5) / (ctl.track.bars * ctl.track.barSeconds), true);
+      await sleep(400);
+      await waitFor(() => { const s = ctl.mix.state; return s.wait && s.wait.kind === 'cast' && laid(); }, 9000);
+      const s2 = ctl.mix.state.seam;
+      return s2 && s2.laid ? { swap: +(s2.swapAt - s2.at).toFixed(2), end: +(s2.end - s2.at).toFixed(2), own: s2.own } : null;
+    };
+    const place = ctl.placeHeard;
+    const ownQuick = await own(2);
+    ctl.seekTo(0.3, true);
+    await sleep(1200);
+    const ownAt14 = await own(null);
+    const same = ctl.placeHeard === place;
+    ctl.seekTo(0.4, true);
+    await sleep(1500);
+    await settled();
+    const t2 = now();
+    ctl.skip();
+    await waitFor(() => laid(), 8000);
+    const slow = laid() ? laid().wait.swapAt - t2 : null;
+    // a bird moved in place (which leaves the list, so last): on the next bar line, not the phrase's
+    ctl.setMixSec(2);
+    await middle();
+    const was = ctl.mix.record, t1 = now(), bar = ctl.track.barSeconds;
+    ctl.setSpell({ ...(ctl.mix.spell || {}), gleam: 0.45 });
+    await waitFor(() => laid(), 8000);
+    const line = laid() ? (laid().seam.at - t1) / bar : null;
+    await waitFor(() => ctl.mix.record !== was, 30000);
+    const pulled = (now() - t1) / bar;
+    await settled();
+    const playing = ctl.playing, late = window.deepHouse.late.count;
+    ctl.stop();
+    return { said, quick, bars, line, pulled, ownQuick, ownAt14, same, slow, address, link, stored, playing };
+  `),
+  judge: (r) => {
+    const fails = [];
+    if (!(r.quick < 2 * r.bars + 1.5)) fails.push(`asked to taken over in ${r.quick.toFixed(1)} s at mixsec=2`);
+    if (r.said === null || Math.abs(r.said - r.quick) > 0.4) fails.push(`the forecast said ${r.said}, it took ${r.quick}`);
+    if (r.slow === null || !(r.slow > 2 * r.quick)) fails.push(`the default is ${r.slow} s against ${r.quick}`);
+    if (r.line === null || !(r.line <= 1.4)) fails.push(`a bird's move waited ${r.line} bars for its line`);
+    if (!(r.pulled <= 3)) fails.push(`a bird's move took over ${r.pulled} bars after the ask`);
+    if (!r.same || !r.ownQuick || !r.ownAt14 || Math.abs(r.ownQuick.swap - r.ownAt14.swap) > 0.05 || Math.abs(r.ownQuick.end - r.ownAt14.end) > 0.05) fails.push(`the playlist's own hand-over is ${JSON.stringify(r.ownQuick)} at 2 and ${JSON.stringify(r.ownAt14)} at the default`);
+    if (!/[?&]mixsec=2(&|$)/.test(r.address)) fails.push(`the address lost it: ${r.address}`);
+    if (/mixsec/.test(r.link) || r.stored) fails.push(`it is on the link (${r.link}) or in ${r.stored} stored values`);
+    if (!r.playing) fails.push('the set stopped');
+    return { ok: !fails.length, why: fails.join('; '), note: `${r.quick.toFixed(1)} s at 2 against ${r.slow?.toFixed(1)} at the default; a bird's move ${r.pulled.toFixed(1)} bars; the list's own ${r.ownQuick?.swap} s either way` };
+  },
+});
+SCENARIOS.push({
+  name: 'three quick asks in a row end on the last asked, before the swap and after it, and the track that still plays asked again just stays: no silence, no throw, no tail left',
+  area: 'seam',
+  query: `mixsec=2&${MIXSEC_LIST}`,
+  deadline: 120000,
+  page: body(`
+    await started();
+    await waitFor(() => ctl.playing && ctl.mix && ctl.mix.state.running, 10000);
+    ctl.seekTo(0.4, true);
+    await sleep(2500);
+    // the set's own output, read every 40 ms: how long it is ever quieter than -55 dB
+    const an = ctl.state.ctx.createAnalyser();
+    an.fftSize = 4096;
+    ctl.mix.master.out.connect(an);
+    const buf = new Float32Array(an.fftSize);
+    let quiet = 0, longest = 0, last = performance.now();
+    const watch = setInterval(() => {
+      an.getFloatTimeDomainData(buf);
+      let e = 0;
+      for (const x of buf) e += x * x;
+      const t = performance.now();
+      quiet = 10 * Math.log10(e / buf.length + 1e-12) < -55 ? quiet + t - last : 0;
+      longest = Math.max(longest, quiet);
+      last = t;
+    }, 40);
+    const settled = () => waitFor(() => !ctl.mix.state.incoming && !ctl.mix.playingOut && ctl.mix.state.transition === 0, 40000);
+    // a row of the playing list, pressed: the page's own road
+    el('nowList').click();
+    const row = (i) => document.querySelector('#libPlaylists .plPlay[data-i="' + i + '"]');
+    await waitFor(() => row(0), 4000);
+    const of = () => (document.querySelector('#nowList .nlOf') || {}).textContent || '';
+    const place = () => Number(/\\d+/.exec(of())[0]) - 1;
+    const start = ctl.placeHeard, first = of(), i0 = place();
+    // before the swap: three steps inside a second and a half
+    row(i0 + 1).click(); await sleep(300); row(i0 + 2).click(); await sleep(700); row(i0 + 3).click();
+    await waitFor(() => ctl.placeHeard !== start, 20000);
+    await sleep(300);
+    const a = { of: of(), seed: ctl.state.seed };
+    // after it, at once, the tail of the one before still out: three more
+    row(i0 + 4).click(); await sleep(150); row(i0 + 5).click(); await sleep(150); row(i0 + 6).click();
+    const before = ctl.placeHeard;
+    await waitFor(() => ctl.placeHeard !== before, 20000);
+    await settled();
+    const b = { of: of(), seed: ctl.state.seed, tail: !!ctl.mix.playingOut };
+    // away and back, before the swap: the record stays, and nothing is on its way
+    const stay = [];
+    for (const wait of [250, 1500]) {
+      await settled();
+      await sleep(1200);
+      const rec = ctl.mix.record, at = ctl.state.position, list = of(), i = place();
+      row(i - 1).click();
+      await sleep(wait);
+      const swapped = ctl.mix.record !== rec;
+      if (!swapped) row(i).click();
+      await sleep(2500);
+      stay.push({ swapped, kept: ctl.mix.record === rec, on: ctl.state.position - at, coming: !!ctl.mix.state.incoming || !!ctl.mix.state.wait, castTo: ctl.state.castTo, list, of: of() });
+    }
+    clearInterval(watch);
+    const out = { first, a, b, stay, longest, playing: ctl.playing, faults: (ctl.ledger ? ctl.ledger() : []).length };
+    ctl.stop();
+    return out;
+  `),
+  judge: (r) => {
+    const fails = [];
+    const n = (s) => Number((/\d+/.exec(s) || [])[0]);
+    if (n(r.a.of) !== n(r.first) + 3) fails.push(`three asks from "${r.first}" read "${r.a.of}"`);
+    if (n(r.b.of) !== n(r.first) + 6) fails.push(`three more read "${r.b.of}"`);
+    if (r.b.tail) fails.push('a tail was left playing');
+    for (const s of r.stay) if (!s.swapped && (!s.kept || s.coming || s.castTo !== null || s.of !== s.list || !(s.on > 1.5))) fails.push(`away and back: ${JSON.stringify(s)}`);
+    if (r.stay.every((s) => s.swapped)) fails.push('no ask was taken back before its swap');
+    if (r.longest > 700) fails.push(`the output was silent for ${Math.round(r.longest)} ms`);
+    if (!r.playing) fails.push('the set stopped');
+    return { ok: !fails.length, why: fails.join('; '), note: `"${r.first}" to "${r.a.of}" to "${r.b.of}", the longest silence ${Math.round(r.longest)} ms` };
+  },
+});
+
+SCENARIOS.push({
+  name: 'the framing page\'s track goes to that number of the playlist: paused, it is what Play starts and nothing sounds; playing, it is mixed in at mixsec, from its top or its first main part; numbers that are none are left alone',
+  area: 'widget',
+  query: 'seed=1',
+  deadline: 120000,
+  // in two parts, as the framing page's play row is: a real press on the ring where the browser asks for one
+  drive: async (page) => {
+    const first = await page.evaluate(body(`
+      const said = window.__said = [];
+      const f = window.__frame = document.createElement('iframe');
+      f.style.cssText = 'position:fixed;left:0;bottom:0;width:200px;height:200px;border:0';
+      f.src = location.pathname + '?out=silent&view=widget&mixsec=2&${WIDGET_LIST}';
+      const send = (kind, more = {}) => f.contentWindow.postMessage({ deepHouse: 1, kind, ...more }, '*');
+      window.addEventListener('message', (e) => { if (e.source === f.contentWindow && e.data && e.data.deepHouse === 1) said.push(e.data); });
+      document.body.appendChild(f);
+      await waitFor(() => said.some((m) => m.kind === 'state'), 25000);
+      const state = () => said.filter((m) => m.kind === 'state').slice(-1)[0];
+      const c = () => f.contentWindow.ring.control;
+      const opened = state();
+      // nothing: past the ends, no whole number, no number, and the track it is on
+      for (const value of [0, 6, 2.5, '3', null, 1]) send('track', { value });
+      await sleep(500);
+      const ignored = state();
+      send('track', { value: 3 });
+      await waitFor(() => state().index === 3, 6000);
+      await sleep(700);
+      const paused = { ...state(), sounds: c().playing || c().state.starting, seed: c().state.seed, at: c().state.position };
+      send('play');
+      await waitFor(() => state().playing || said.some((m) => m.kind === 'blocked'), 15000);
+      const box = f.getBoundingClientRect();
+      return { opened, ignored, paused, blocked: !state().playing, x: box.left + box.width / 2, y: box.top + box.height / 2 };
+    `));
+    if (first.blocked) await page.mouse.click(first.x, first.y);
+    const rest = await page.evaluate(body(`
+      const said = window.__said, f = window.__frame;
+      const send = (kind, more = {}) => f.contentWindow.postMessage({ deepHouse: 1, kind, ...more }, '*');
+      const state = () => said.filter((m) => m.kind === 'state').slice(-1)[0];
+      const c = () => f.contentWindow.ring.control;
+      await waitFor(() => state().playing, 15000);
+      const played = { ...state(), seed: c().state.seed };
+      await sleep(2500);
+      const now = () => c().state.ctx.currentTime;
+      const to = async (value, from) => {
+        const was = c().placeHeard, t = now(), main = () => { const s = c().track.arrangement.sections.find((x) => x.kind === 'main' || x.kind === 'drop'); return s ? s.startBar * c().track.barSeconds : 0; };
+        send('track', { value, ...(from ? { from } : {}) });
+        const taken = await waitFor(() => c().placeHeard !== was, 30000);
+        const s = now() - t;
+        await sleep(400);
+        return { taken, s, at: c().state.position, main: main(), bar: c().track.barSeconds, index: state().index, link: state().link };
+      };
+      const five = await to(5);
+      await waitFor(() => !c().mix.playingOut, 20000);
+      const said0 = said.length, rec = c().mix.record;
+      send('track', { value: 5 });
+      await sleep(1500);
+      const same = c().mix.record === rec && said.length === said0 && !c().mix.state.incoming;
+      const two = await to(2, 'main');
+      // rooms walked through: three in a second, the last is where it ends
+      send('track', { value: 3 }); await sleep(300); send('track', { value: 4 }); await sleep(400); send('track', { value: 1, from: 'main' });
+      const ended = await waitFor(() => c().state.seed === '40', 30000);
+      await waitFor(() => !c().mix.state.incoming && !c().mix.playingOut, 20000);
+      const walked = { ended, index: state().index, count: state().count, playing: state().playing, at: c().state.position };
+      // a play and a track in one breath, from a pause: the track asked is the one that starts
+      send('pause');
+      await waitFor(() => !state().playing, 8000);
+      send('play'); send('track', { value: 4 });
+      await waitFor(() => state().playing && state().index === 4, 15000);
+      await sleep(1200);
+      const breath = { playing: c().playing, index: state().index, seed: c().state.seed, theme: c().state.themeIndex };
+      send('pause');
+      await sleep(500);
+      const stored = localStorage.length, address = f.contentWindow.location.search;
+      f.remove();
+      return { played, five, same, two, walked, breath, address, failed: said.some((m) => m.kind === 'failed') };
+    `));
+    return { ...first, ...rest };
+  },
+  judge: (r) => {
+    const fails = [];
+    if (r.opened.index !== 1 || r.opened.count !== 5) fails.push(`it opened on ${r.opened.index} of ${r.opened.count}`);
+    if (r.ignored.index !== 1 || r.ignored.playing) fails.push(`a number that is none moved it: ${JSON.stringify(r.ignored)}`);
+    if (r.paused.index !== 3 || r.paused.seed !== '68599' || r.paused.sounds || r.paused.playing || r.paused.at !== 0) fails.push(`paused, track 3 left ${JSON.stringify(r.paused)}`);
+    if (r.played.index !== 3 || r.played.seed !== '68599') fails.push(`Play started ${JSON.stringify(r.played)}`);
+    const sooner = (x) => x.taken && x.s < 2 * Math.max(x.bar, 2.6) + 2.5;
+    if (!sooner(r.five) || r.five.index !== 5 || !(r.five.at < 3 * r.five.bar + 1)) fails.push(`track 5: ${JSON.stringify(r.five)}`);
+    if (!/seed=80800/.test(r.five.link || '')) fails.push(`the link said is ${r.five.link}`);
+    if (!r.same) fails.push('the track that plays, asked again, did something');
+    if (!sooner(r.two) || r.two.index !== 2 || !(r.two.main > 0) || !(r.two.at > r.two.main - 0.05 && r.two.at < r.two.main + 3 * r.two.bar + 1)) fails.push(`track 2 from its main part: ${JSON.stringify(r.two)}`);
+    if (!r.walked.ended || r.walked.index !== 1 || r.walked.count !== 5 || !r.walked.playing) fails.push(`three rooms walked through: ${JSON.stringify(r.walked)}`);
+    if (!r.breath.playing || r.breath.index !== 4 || r.breath.seed !== '47004' || r.breath.theme !== 10) fails.push(`a play and a track in one breath: ${JSON.stringify(r.breath)}`);
+    if (!/mixsec=2/.test(r.address)) fails.push(`the frame's address lost mixsec: ${r.address}`);
+    if (r.failed) fails.push('it said failed');
+    return { ok: !fails.length, why: fails.join('; '), note: `track 5 in ${r.five.s.toFixed(1)} s from its top, track 2 in ${r.two.s.toFixed(1)} s at ${r.two.at.toFixed(0)} s (its main part at ${r.two.main.toFixed(0)})` };
+  },
+});
 
 // each row's tier and marks (`gate`, `night`, `weekly`; `measure`; `firefox`), by name: `tools/scenario-tiers.ts`
 applyTiers(SCENARIOS);

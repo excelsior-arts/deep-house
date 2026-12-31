@@ -299,7 +299,7 @@ export async function servedIsUnderTest(site: string, extra: string[] = []): Pro
 // devDependency, and the global install that `npm root -g` names — and the
 // version that answered is printed, so a run says what drove it. Anything else
 // is a skip, and a skip is not a pass.
-export const PLAYWRIGHT_PINNED = '1.62.1';
+export const PLAYWRIGHT_PINNED = '1.66.1';
 
 /**
  * Anything Playwright hands over: the module itself, a browser, a page.

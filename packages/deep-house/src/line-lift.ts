@@ -84,27 +84,3 @@ export function lineDown<T extends object>(track: T): void {
   const t = track as T & { events: Array<{ layer: string; voice: string; p: Record<string, unknown> }> };
   t.events = t.events.map((e) => (e.layer === 'bass' && e.voice === D.voice ? { ...e, p: { ...e.p, gain: +(Number(e.p.gain ?? 1) * g).toFixed(5) } } : e));
 }
-
-/**
- * `linelevel=off` (private, his A/B): the theme as it played before the round: the line's own decibels put back on its
- * notes, and any taken off the trim put back on it and on the glue that follows it (`densityOf`'s `followsTrim`).
- */
-export function lineLevelOff<T extends { trimDb?: number; paramOverrides?: unknown }>(track: T): T {
-  const k = (track as T & { lineLift?: LineLiftRead }).lineLift;
-  if (k?.lineDb) {
-    const D = (ROW as unknown as { line: { voice: string } }).line, g = Math.pow(10, k.lineDb / 20);
-    const t = track as T & { events: Array<{ layer: string; voice: string; p: Record<string, unknown> }> };
-    t.events = t.events.map((e) => (e.layer === 'bass' && e.voice === D.voice ? { ...e, p: { ...e.p, gain: +(Number(e.p.gain ?? 1) * g).toFixed(5) } } : e));
-    k.lineDb = 0;
-  }
-  const taken = k?.takenDb ?? 0;
-  if (!(taken > 0)) return track;
-  track.trimDb = +((track.trimDb ?? 0) + taken).toFixed(3);
-  const glue = (track.paramOverrides as { master?: { busComp?: { threshold: number; followsTrim?: number } } } | undefined)?.master?.busComp;
-  if (glue?.followsTrim != null) {
-    const po = track.paramOverrides as { master: Record<string, unknown> };
-    track.paramOverrides = { ...po, master: { ...po.master, busComp: { ...glue, threshold: +(glue.threshold + taken).toFixed(3), followsTrim: +(glue.followsTrim + taken).toFixed(3) } } };
-  }
-  k!.takenDb = 0;
-  return track;
-}

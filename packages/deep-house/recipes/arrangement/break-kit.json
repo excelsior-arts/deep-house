@@ -28,8 +28,7 @@
     "backbeatLayer": "clap",
     "ringTail": 1,
     "ringDb": 40,
-    "ringSays": "the break's hats ring on to their next hit (round breaks-hats, 11-23, the owner's ear on two Drive tracks: 'feels like the cymbal trails are muted right after the hit'): the house's hats fall 10 dB in their ring and then dive at three times that slope, the record's choke, which leaves a break's hat a burst of noise like a shaker. Each break hat's note carries a tail (`ringTail`, the engine's `tail`: 1 the slope it fell its first 10 dB at, held on; past 1 slower) down to `ringDb` under the hit before the record's dive, whatever its ring (the house's room keeps its longer hats choked; a sampled break's hat is not). The hit's level is the row's; only the tail after -10 dB grows. `ringSketches`: the private `hats=` switch's other lengths",
-    "ringSketches": { "short": { "ringTail": 1, "ringDb": 20 }, "long": { "ringTail": 1.5, "ringDb": 40 } }
+    "ringSays": "the break's hats ring on to their next hit (round breaks-hats, 11-23, the owner's ear on two Drive tracks: 'feels like the cymbal trails are muted right after the hit'): the house's hats fall 10 dB in their ring and then dive at three times that slope, the record's choke, which leaves a break's hat a burst of noise like a shaker. Each break hat's note carries a tail (`ringTail`, the engine's `tail`: 1 the slope it fell its first 10 dB at, held on; past 1 slower) down to `ringDb` under the hit before the record's dive, whatever its ring (the house's room keeps its longer hats choked; a sampled break's hat is not). The hit's level is the row's; only the tail after -10 dB grows"
   },
   "balance": {
     "says": "the kit's balance to the benchmark's, on the plan (the trim reads it): the backbeat over the form's own lift, the hats; the benchmark's snare 0.8 dB over its kick and its eighth hats 5.7 dB under the snare per hit; backbeatGainDb (11-06, his ear on the recipes across seeds): the break snare's gain on the backbeat lane set to one value whatever house voice the kit row drew (the snare's lane level gave 12.3 dB, 'a bit loud'; the clap's 8.5, 'the pattern lost'), the lift no longer riding the drawn voice's level",
@@ -41,7 +40,7 @@
     "backbeatGainNote": "11-09, his pick of option A: 10.5 put even the quiet strokes several decibels over the output's ceiling, so clipping and the limiter made every stroke one size (the struck core's light returns, written some 20 dB under the backbeat, played 6.6 under); at 6.5 with the dynamics row they play 11 under, the snare 1.4 dB further under the kick (his 11-06 ear on the genre recipes: the snare a bit loud in the drums mix), read off the separated drums"
   },
   "dynamics": {
-    "says": "the room a sampled break needs under the limiter (his pick 11-09, option A): the theme aimed and trimmed this many decibels under the place's loudness model, both together so every reading of the trim against the aim (the hats' ceiling, the hand-overs) holds; the beat-led model lets the limiter work up to 10 dB deep, which pulled every backbeat down onto its quiet strokes (the struck core's run written 10 dB under its backbeat played 2-4 dB under) and cut each stroke's tail before the next. `loud=<dB>` (private) tries another amount",
+    "says": "the room a sampled break needs under the limiter (his pick 11-09, option A): the theme aimed and trimmed this many decibels under the place's loudness model, both together so every reading of the trim against the aim (the hats' ceiling, the hand-overs) holds; the beat-led model lets the limiter work up to 10 dB deep, which pulled every backbeat down onto its quiet strokes (the struck core's run written 10 dB under its backbeat played 2-4 dB under) and cut each stroke's tail before the next",
     "trimDb": -3
   },
   "run": {
@@ -62,133 +61,21 @@
     }
   },
   "bus": {
-    "says": "the grit, the pump and the room's floor (the least the kit's top sends into its short room) a sampled break passes through, on one switch for his ear (`bus=`); `pick` plays by default. No glue: the kit measured as squashed as the benchmark's (crest 20 dB a beat on ours alone, 22.6 on its kit alone). The roughed candidates d and e (round bigbeat-grit, 11-06, his ear: 'these sound more like funk', 'a freshman student'): the whole break, body included, through what a big beat producer's sampler and desk did, not a sizzle on its top: the kick in the group (`kick`), the sampler (`sampler`: sampled `inDb` under full scale, held at `rateHz`, a staircase of `bits`, the top dulled at `lpHz`), the desk's drive (`drive`, an asymmetric curve: the hits flatten and fatten), its compressor pumping (`glue`, a slow release, the kit breathing between its hits) and the break bass driven (`bass`, the bass bus's parallel drive: the record's bass gritty up to 1-3 kHz, ours a smooth sine); d the sampler and the desk, e crushed and driven harder. No noise floor and no texture layer (round 6's 'nearly white noise'): only the hits themselves are changed",
-    "pick": "b",
-    "candidates": {
-      "a": {
-        "grit": {
-          "bits": 8,
-          "driveDb": 6,
-          "hpHz": 9000,
-          "mixDb": 0
-        },
-        "pump": {
-          "depthDb": -2,
-          "holdS": 0.008,
-          "minimumAt": 0.04,
-          "recoverBy": 0.45
-        },
-        "room": {
-          "kitRoom": 0.2
-        }
-      },
-      "b": {
-        "grit": {
-          "bits": 6,
-          "driveDb": 6,
-          "hpHz": 9000,
-          "mixDb": 6
-        },
-        "pump": {
-          "depthDb": -3,
-          "holdS": 0.008,
-          "minimumAt": 0.04,
-          "recoverBy": 0.5
-        },
-        "room": {
-          "kitRoom": 0.3
-        }
-      },
-      "c": {
-        "grit": {
-          "bits": 6,
-          "driveDb": 12,
-          "hpHz": 7000,
-          "mixDb": 9
-        },
-        "pump": {
-          "depthDb": -4.5,
-          "holdS": 0.008,
-          "minimumAt": 0.04,
-          "recoverBy": 0.55
-        },
-        "room": {
-          "kitRoom": 0.4
-        }
-      },
-      "d": {
-        "kick": true,
-        "sampler": {
-          "inDb": 0,
-          "rateHz": 26040,
-          "bits": 12,
-          "lpHz": 11000
-        },
-        "drive": {
-          "driveDb": 12,
-          "k": 2,
-          "asym": 0.3,
-          "outDb": -18
-        },
-        "glue": {
-          "threshold": -38,
-          "knee": 4,
-          "ratio": 12,
-          "attack": 0.006,
-          "release": 0.25,
-          "makeupDb": -2
-        },
-        "room": {
-          "kitRoom": 0.3
-        },
-        "bass": {
-          "blend": 0.5,
-          "drive": 0.7,
-          "preHz": 50,
-          "floorHz": 120,
-          "toneHz": 1500
-        }
-      },
-      "e": {
-        "kick": true,
-        "sampler": {
-          "inDb": 0,
-          "rateHz": 22050,
-          "bits": 10,
-          "lpHz": 11000
-        },
-        "drive": {
-          "driveDb": 18,
-          "k": 2.5,
-          "asym": 0.35,
-          "outDb": -26
-        },
-        "glue": {
-          "threshold": -45,
-          "knee": 3,
-          "ratio": 20,
-          "attack": 0.001,
-          "release": 0.2,
-          "makeupDb": 0
-        },
-        "room": {
-          "kitRoom": 0.3
-        },
-        "bass": {
-          "blend": 0.55,
-          "drive": 0.85,
-          "preHz": 50,
-          "floorHz": 110,
-          "toneHz": 2200
-        }
-      }
+    "says": "the grit, the pump and the room's floor (the least the kit's top sends into its short room) a sampled break passes through. No glue: the kit measured as squashed as the benchmark's (crest 20 dB a beat on ours alone, 22.6 on its kit alone). No noise floor and no texture layer (round 6's 'nearly white noise'): only the hits themselves are changed",
+    "grit": {
+      "bits": 6,
+      "driveDb": 6,
+      "hpHz": 9000,
+      "mixDb": 6
     },
-    "giveBackDb": {
-      "a": 0,
-      "b": 0,
-      "c": 0,
-      "d": 0,
-      "e": 0
+    "pump": {
+      "depthDb": -3,
+      "holdS": 0.008,
+      "minimumAt": 0.04,
+      "recoverBy": 0.5
+    },
+    "room": {
+      "kitRoom": 0.3
     },
     "ember": {
       "says": "Ember on the drive Root's scale writes on the kit's bus past the ring's 100 % (`src/root-scale.ts`, `recipes/arrangement/root-scale.json` `kit`): decibels into the curve per unit of Ember off its centre, never more than `mostDb`, taken back after the curve so the level stands",
@@ -227,7 +114,6 @@
     "hatsDb": 1.5, "introHatsDb": -15,
     "topsAround": true,
     "aroundHatsDb": 3.3,
-    "sketches": { "b": { "hatsDb": 3.3 } },
     "aroundSays": "the hats layered over the glued break, not squeezed with it (round breaks-hats, 11-23): the glue (4.5:1 at -30 dB, the kick in the group) took the hats 10-17 dB down at every kick and snare and let them swell back over its release, so a hat on the beat was a burst with its tail muted. Its top lanes join the kit's bus after the glue (the engine's `kitBus.topsAround`), the kick and the snare squeezed as before; `aroundHatsDb` the hats' step back to the hit's level they had through the glue's make-up",
     "heldDb": 4.5,
     "keysDb": 3.5,

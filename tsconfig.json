@@ -30,7 +30,7 @@
     "a raw asset rather than transforming, so TypeScript in it would reach an",
     "AudioWorklet unparsed. It says so at the top of itself.",
     "",
-    "**Erasable syntax only**, everywhere. Node 24 runs `.ts` by stripping the",
+    "**Erasable syntax only**, everywhere. Node runs `.ts` by stripping the",
     "types and running what is left, which is what lets a tool run with no build",
     "step — so no `enum`, no `namespace`, no parameter properties, `import type`",
     "for a type, and `declare x: T` for a class field that is only a type.",

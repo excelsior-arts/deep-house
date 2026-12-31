@@ -33,10 +33,8 @@ function jobs(): Job[] {
 const PAGE = async (job: Job & { mode: string; stems: string[]; patch: any }) => {
   const D = (window as any).deepHouse;
   const cast = D.recipesFor({ masterSeed: job.seed, strategy: 'house-v2', search: job.search });
-  // the link's `hats=` (round breaks-hats' private sketches) folded in as the page folds a bypass (`planHere`)
-  const ring = new URLSearchParams(job.search).get('hats');
   const opts = { strategy: 'house-v2', search: job.search, spell: cast.spell, recipe: cast.track };
-  const track = ring ? D.planHere(job.seed, job.theme, opts, { params: null, label: `the break hats ${ring}`, ring }) : D.planTheme(job.seed, job.theme, opts);
+  const track = D.planTheme(job.seed, job.theme, opts);
   const program = D.programOf(track);
   const bs = track.barSeconds;
   const sections = track.arrangement.sections.map((s: any) => ({ kind: s.kind, startBar: s.startBar, bars: s.bars }));

@@ -43,7 +43,7 @@ import { genreName } from './words-ring.ts';
 import { romanNumeral, placeStored } from './control.ts';
 import { linkBare } from './link.ts';
 import { FEATURED, FEATURED_WORD, featuredTracks, copyOfFeatured, featKey, isFeat, featOf, featuredPlace, trackShareLink, linkInFeatured } from './featured.ts';
-import type { Control } from './control.ts';
+import type { PlaceAsk, Control } from './control.ts';
 import { openLibrary, libraryOpen, libraryRolling, gyroSpin, scrollInks, onPanelKey } from './library-panel.ts';
 import { reducedMotion } from './motion.ts';
 import { shellStore, shellSave, shellPick, shellShareLink, startShellLibrary } from './shell-library.ts';
@@ -793,7 +793,7 @@ function playableFrom(links: readonly string[], i: number, d: number): number {
  * Play a playlist's track `i` (a row, Play, a step, the seam). A track this edition can't play is passed over in
  * the step's direction (`d`); a row pressed on one (`d` 0) says so.
  */
-function playAt(name: Name, i: number, kind: 'cast' | 'skip' | 'back' = 'cast', d = 1, atSeam = false): boolean {
+function playAt(name: Name, i: number, kind: 'cast' | 'skip' | 'back' = 'cast', d = 1, ask: PlaceAsk = {}): boolean {
   const links = linksOf(name);
   if (!links.length) return false;
   const at = d ? playableFrom(links, i, d) : stepIndex(i, links.length, 0);
@@ -801,13 +801,13 @@ function playAt(name: Name, i: number, kind: 'cast' | 'skip' | 'back' = 'cast', 
   const c = deps.control, from = recordKey(), was = c.state.position, mixing = !!c.state.mix, prev = playing;
   // the list's clock before the track is asked for, so it arrives on it
   c.listClock(clockOfList(name));
-  const ok = c.playPlace(links[at], kind, atSeam);
+  const ok = c.playPlace(links[at], kind, ask);
   if (!ok) { notice = w('pl.cantPlay'); render(); return false; }
   playing = { name, index: at };
   outgoing = mixing && sounding() && prev && prev.name === name && prev.index !== at ? { name, index: prev.index, seen: false } : null;
   // playing, the track is on its way to the seam; stopped, it is already where the set is
   // a second ask before the first arrived leaves the record where it was: the place to go back to is the first's
-  if (mixing) asked = { from, at: was, was: asked ? asked.was : prev && { ...prev }, ...(atSeam ? { own: true } : {}) };
+  if (mixing) asked = { from, at: was, was: asked ? asked.was : prev && { ...prev }, ...(ask.atSeam ? { own: true } : {}) };
   else { asked = null; lastRecord = recordKey(); }
   deps.control.remember();
   render();
@@ -816,14 +816,34 @@ function playAt(name: Name, i: number, kind: 'cast' | 'skip' | 'back' = 'cast', 
 /**
  * **A track pressed** (a row in the list, or its point on the Map): mixed in while the set sounds, started while it is
  * stopped (a reload resumed the place but not the sound): the track already there carries on from where it is
- * (his note 10-20).
+ * (his note 10-20). **The track that still plays, asked while another is on its way**, stays (round mixsec): the step is
+ * let go and the playlist names the record's track again.
  */
 function pressTrack(name: Name, i: number): void {
+  if (sounding() && leavingFrom(name, i)) { deps.control.stayHere(); stepDropped(); render(); return; }
   const here = !!playing && playing.name === name && playing.index === i && indexOfSound(linksOf(name), deps.control.linkNow(), i) === i;
   if (here && !sounding()) { deps.control.start(); setTimeout(render, 250); }
   else if (!here) playAt(name, i, 'cast', 0);
 }
-function step(d: number, kind: 'skip' | 'back' | 'cast', atSeam = false): boolean {
+/**
+ * **A framing page's track** (round mixsec; the owner, 12-29: *"I can force the player to switch the track to another
+ * track from the playlist, referring it by, say, number"*): the playing playlist's `n`th, from one. Sounding, it is
+ * mixed in, or nothing where it is the track that plays or is already on its way (the playlist's own hand-over into it
+ * apart, which waits for the record's last phrase: an ask is now). Stopped, it is the track Play will start and nothing
+ * sounds. A number that is no track of the list's asks nothing.
+ */
+function pickTrack(n: number, main: boolean): void {
+  if (!playing || !Number.isInteger(n)) return;
+  const { name, index } = playing, links = linksOf(name), i = n - 1;
+  if (i < 0 || i >= links.length || !playable(links[i])) return;
+  if (sounding()) {
+    if (leavingFrom(name, i)) pressTrack(name, i);
+    else if (index !== i || asked?.own) playAt(name, i, 'cast', 0, { main });
+  } else if (index !== i || (main && deps.control.state.position === 0)) playAt(name, i, 'cast', 0, { main, silent: true });
+}
+/** Whether a playlist's track is the record a step on its way is leaving: asked away from, and not yet handed over. */
+const leavingFrom = (name: Name, i: number): boolean => !!asked && !!asked.was && asked.was.name === name && asked.was.index === i && recordKey() === asked.from;
+function step(d: number, kind: 'skip' | 'back' | 'cast', ask: PlaceAsk = {}): boolean {
   if (!playing) return false;
   // **A press counts from the track the record is** (his word 11-03: *"Next still should be next, and not next after
   // one that's in the mixing"*): the list's own next track, asked ahead of the record's seam and not yet heard, is the
@@ -831,7 +851,7 @@ function step(d: number, kind: 'skip' | 'back' | 'cast', atSeam = false): boolea
   if (kind !== 'cast' && asked && asked.own && asked.was && listOf(asked.was.name) && recordKey() === asked.from) playing = { ...asked.was };
   const n = linksOf(playing.name).length;
   if (!n || !listOf(playing.name)) { leave(); return false; }
-  return playAt(playing.name, stepIndex(playing.index, n, d), kind, d < 0 ? -1 : 1, atSeam);
+  return playAt(playing.name, stepIndex(playing.index, n, d), kind, d < 0 ? -1 : 1, ask);
 }
 /**
  * **The list's clock** (round pl-clock; his word 10-26: "calculate the average bpm for all tracks in the list and adjust
@@ -947,7 +967,7 @@ function seamTick(): void {
     if (own && !c.playing) return;
     if (own) {
       lastRecord = rec;
-      step(1, 'cast');
+      step(1, 'cast', { own: true });
       return;
     }
     lastRecord = rec;
@@ -977,7 +997,7 @@ function askIfDue(): void {
   // chopped in the end after we reduced length"*): asked `SEAM_LEAD_S` ahead, the hand-over waits for the line the
   // set's own seam would have begun on, so the record's last phrase plays whole. It used to take the next bar line
   // after the ask, about six seconds early: since length-2 put every section on its phrase, the end of a drop.
-  step(1, 'cast', true);
+  step(1, 'cast', { atSeam: true });
 }
 
 // --- files ------------------------------------------------------------------
@@ -1851,7 +1871,7 @@ export function startPlaylists(d: PlaylistDeps): void {
   }
   lastRecord = recordKey();
   // the address names the playing Featured playlist (`in`) while its track plays (round featured-address)
-  d.control.steer({ next: () => step(1, 'skip'), back: () => step(-1, 'back'), leave, place: () => playing && { ...playing }, heard,
+  d.control.steer({ next: () => step(1, 'skip'), back: () => step(-1, 'back'), leave, pick: pickTrack, count: () => (playing ? linksOf(playing.name).length : 0), place: () => playing && { ...playing }, heard,
     context: (search) => trackShareLink(search, playing?.name),
     // a seek let go of the step on its way: the list names the record's track again, and asks from where it landed
     dropped: () => { if (asked && recordKey() === asked.from) { stepDropped(); render(); } },

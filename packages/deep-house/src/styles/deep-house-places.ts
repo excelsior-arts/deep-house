@@ -548,8 +548,7 @@ export const LANE_SOUND: readonly LaneSoundEntry[] = Object.freeze([
   // The rest keep the lanes' own draw (see BASS_SOUND).
   // (round breaks-review, pass 2) the broken driving place's stab an organ in half its themes, the big beat's colour
   // (round bigbeat-grit-voices, 11-11; his ear on a Breaks theme: "this organ … amusement park like vibe") and the place's own
-  // voices in the organ's, the pads', the keys' and the bass's place, by the birds (`voices`, `src/place-voices.ts`); the way
-  // back is the private `voices=house`
+  // voices in the organ's, the pads', the keys' and the bass's place, by the birds (`voices`, `src/place-voices.ts`)
   ...[FAST_BROKEN, BROKEN_DRIVING, DEEP_STILL, DEEP_HALF, SLOW_WET, DRIVING_FOUR]
     .map((place, i) => (place === BROKEN_DRIVING ? { id: 'organ-on-the-break-s-stab', place, lane: 'stab' as const, sound: 'struck-organ', share: 0.5, voices: 'broken-driving-own' }
       : { id: `own-layers-${i + 1}`, place, lane: 'pad' as const, sound: 'own' })),

@@ -12,48 +12,32 @@
 //   the balance  the backbeat over the form's own lift and the hats, on the plan, so the trim reads them
 //   the room     the kit in one place (its top's noise in one channel, its short room narrow: the benchmark's kit is a
 //                mono sample) and the kick's top sent into the room with the snare and the hats
-//   the bus      the grit and the pump on the drums' group (the engine's `master.kitBus`), one candidate of
-//                the row's by default; its decibels given back on the trim where the row measured any. The roughed
-//                candidates (round bigbeat-grit, d and e) take the whole break through a sampler and a desk: the kick
-//                in the group, the sampler's rate, bits and dull top, the drive, the glue that pumps, and the break
-//                bass driven (the bass bus's parallel drive, `bass.parallel`, on the theme)
+//   the bus      the grit and the pump on the drums' group (the engine's `master.kitBus`)
 //
 // Root is not read here. Past the house's Root the kit's kick, its bus, the bass and the voices are Root's scale's
 // (`src/root-scale.ts`), which runs after this pass and reads two rows of this one: Ember's nudge on its drive
 // (`bus.ember`, written on the read as `emberDb`) and the form's ride of its drive and glue (`bus.ride`, `kitRideAs`).
 //
-// What it did is written on the track (`breakKit`), so the private switch `kit=house` plays the kit as it was before
-// (`houseKit`) and `bus=` another candidate (`kitBusAs`): `bus=a`-`c` the bus lighter or heavier, `bus=d`, `e` the hard
-// chain of round bigbeat-grit.
+// What it did is written on the track (`breakKit`).
 
 import type { PlanEvent, Track } from './generator.ts';
 import { mergeParams } from '@deep-house/engine/params';
 import ROW from '../recipes/arrangement/break-kit.json' with { type: 'json' };
 import BIG_BEAT from '../recipes/arrangement/big-beat.json' with { type: 'json' };
 
-export type BusAsk = string;
-type BusRow = {
-  kick?: boolean; sampler?: Record<string, number>; drive?: Record<string, number>; glue?: Record<string, number>;
-  grit?: Record<string, number>; pump?: Record<string, number>; room?: { kitRoom?: number };
-  /** the break bass driven (round bigbeat-grit): the bass bus's parallel drive on the theme, in its place's stead */
-  bass?: Record<string, number>;
-};
-/** What a candidate replaces on the theme, as it was before the kit pass's: the kit's room send, the bass's drive. */
-type Before = { kitRoom: number | null; bassParallel: Record<string, number> | null };
+type BusRow = { grit?: Record<string, number>; pump?: Record<string, number>; room?: { kitRoom?: number } };
 /** Ember on the scale's drive, and the form's ride of its drive and glue (read by `src/root-scale.ts`) */
 const EMBER = ROW.bus.ember;
 const RIDE = ROW.bus.ride;
-const CANDIDATES = ROW.bus.candidates as Record<string, BusRow>;
-const GIVE = ROW.bus.giveBackDb as Record<string, number>;
+const BUS = ROW.bus as BusRow;
 const SWAP = ROW.sounds.swap as Record<string, string>;
 const db = (x: number) => Math.pow(10, x / 20);
 
-/** What the kit pass did on a theme, for the readouts and for the switches to undo. */
+/** What the kit pass did on a theme, for the readouts. */
 export interface BreakKitRead {
-  bus: string;
   /** where a held layer leads, the rule played (`heldAs`) */
   held?: boolean;
-  /** the decibels the theme is aimed and trimmed under the model for the break's dynamics (`dynamics.trimDb`, `loud=`) */
+  /** the decibels the theme is aimed and trimmed under the model for the break's dynamics (`dynamics.trimDb`) */
   dynamicsDb?: number;
   swapped: Record<string, number>;
   /** the gain each swapped voice took for its lane's "off" (`offShift`), by the drawn voice: one almost everywhere */
@@ -63,14 +47,6 @@ export interface BreakKitRead {
   /** the break bass over the drawn bass's level (the benchmark's bass is the mix's loudest band) */
   bassDb: number;
   kickRoom: number;
-  /** the room's sends and the kit's space as they were before the row's, where it set any */
-  sendsBefore: Record<string, number | null>;
-  spaceBefore: Record<string, number | null>;
-  /** the kit's send into its room before the bus's candidate set its floor (`room.kitRoom`) */
-  kitRoomBefore: number | null;
-  /** the bass bus's parallel drive the place wrote before a candidate drove the break bass (`bus.candidates.*.bass`) */
-  bassParallelBefore: Record<string, number> | null;
-  giveBackDb: number;
   /** Ember's decibels on the drive Root's scale writes on the kit's bus (`bus.ember`) */
   emberDb: number;
   /** (round breaks-hats) the tail each break hat's note carries (`sounds.ringTail`); nought where none */
@@ -79,30 +55,16 @@ export interface BreakKitRead {
   aroundDb?: number;
 }
 
-export const readBus = (raw: string | null): BusAsk | null => (raw === 'off' || (raw && Object.prototype.hasOwnProperty.call(CANDIDATES, raw)) ? raw as BusAsk : null);
-
-const busOf = (pick: string): BusRow | null => (pick === 'off' ? null : CANDIDATES[pick] ?? null);
-
-/** A candidate on the theme: the engine's bus (its grit and pump) and the floor of the kit's send into its room. */
-function busOn<T extends Track>(track: T, pick: string, before: Before): void {
-  const kitRoomBefore = before.kitRoom;
-  const po = (track.paramOverrides ?? {}) as { master?: Record<string, unknown>; space?: Record<string, number>; bass?: Record<string, unknown> };
+/** The kit's bus on the theme: the engine's grit and pump, and the floor of the kit's send into its room. */
+function busOn<T extends Track>(track: T): void {
+  const po = (track.paramOverrides ?? {}) as { master?: Record<string, unknown>; space?: Record<string, number> };
+  const { grit, pump, room } = BUS;
   const master = { ...(po.master ?? {}) };
   delete master.kitBus;
-  const row = busOf(pick);
-  const parts = row ? (['sampler', 'drive', 'glue', 'grit', 'pump'] as const).filter((k) => row[k]) : [];
-  if (row && (parts.length || row.kick)) master.kitBus = { ...(row.kick ? { kick: true } : {}), ...Object.fromEntries(parts.map((k) => [k, row[k]!])) };
-  const bass = { ...(po.bass ?? {}) };
-  if (row?.bass) bass.parallel = row.bass;
-  else if (before.bassParallel) bass.parallel = before.bassParallel;
-  else delete bass.parallel;
-  const withBass = Object.keys(bass).length ? { bass } : {};
+  if (grit || pump) master.kitBus = { ...(grit ? { grit } : {}), ...(pump ? { pump } : {}) };
   const space = { ...(po.space ?? {}) };
-  const floor = row?.room?.kitRoom;
-  if (floor != null) space.kitRoom = Math.max(kitRoomBefore ?? 0, floor);
-  else if (kitRoomBefore == null) delete space.kitRoom; else space.kitRoom = kitRoomBefore;
-  const { bass: _had, ...rest } = po;
-  track.paramOverrides = { ...rest, master, space, ...withBass } as T['paramOverrides'];
+  if (room?.kitRoom != null) space.kitRoom = Math.max(space.kitRoom ?? 0, room.kitRoom);
+  track.paramOverrides = { ...po, master, space } as T['paramOverrides'];
 }
 
 /** The form's ride with a stated ease (`bus.ride`): open on the drops and the mains after one; what an eased chain gives back per unit of easing, in decibels. */
@@ -124,12 +86,6 @@ function rideWith(track: Track, ease: number): Array<{ t: number; value: number;
   }
   if (out.length === 1) out.push(at(+(track.bars * bs).toFixed(4), out[0].value));
   return out;
-}
-/** The ride taken off a plan (another candidate of the bus's, the house kit: neither rides). */
-function rideOff<T extends Track>(track: T): void {
-  const auto = { ...(track.automation ?? {}) } as Track['automation'] & { kitRide?: unknown };
-  delete auto.kitRide;
-  track.automation = auto;
 }
 /** The ride on a plan the kit pass played, with a stated ease (Root's scale: its drive and glue ride the form). */
 export function kitRideAs<T extends Track>(track: T, easeDb: number): void {
@@ -168,7 +124,8 @@ export function breakKit<T extends Track>(track: T, shift: (from: string, to: st
   // keeps its distance from it: the big beat form runs first and writes the lid under a breakdown, the fill's louder
   // last hits and the stop's roll as gains, which one flat level had erased (66 lid hits of seed 12's breakdown at the
   // full level, a kick 20 dB under them). A backbeat voice the swap leaves (a rimshot, a snap) takes the same level
-  // instead of the lift on top of the form's own, which put it 10 dB over the house's. The gain it had is kept for the undo.
+  // instead of the lift on top of the form's own, which put it 10 dB over the house's. The gain it had stays on the note
+  // (`gainWas`): nothing plays it, and the link digest reads it.
   const ordinary = new Map<string, number>();
   if (G != null) {
     const seen = new Map<string, Map<number, number>>();
@@ -190,22 +147,15 @@ export function breakKit<T extends Track>(track: T, shift: (from: string, to: st
     if (e.voice === 'kickBreak' && kickRoom > 0) e.p = { ...e.p, room: Math.max(Number(e.p?.room ?? 0), kickRoom) };
   }
   quietRuns(track.events as PlanEvent[], back);
-  const pick = ROW.bus.pick;
   const emberDb = +Math.max(-EMBER.mostDb, Math.min(EMBER.mostDb, (Number(birds.spell?.ember ?? EMBER.centre) - EMBER.centre) * EMBER.dbPerUnit)).toFixed(2);
-  const had = ((track.paramOverrides ?? {}) as { sends?: Record<string, number> }).sends ?? {};
   const sends = ROW.room.sends as Record<string, number>;
-  const sendsBefore = Object.fromEntries(Object.keys(sends).map((k) => [k, had[k] ?? null]));
-  const hadSpace = ((track.paramOverrides ?? {}) as { space?: Record<string, number> }).space ?? {};
   const space = ROW.room.space as Record<string, number>;
-  const spaceBefore = Object.fromEntries(Object.keys(space).map((k) => [k, hadSpace[k] ?? null]));
-  const kitRoomBefore = hadSpace.kitRoom ?? null;
-  const bassParallelBefore = (((track.paramOverrides ?? {}) as { bass?: { parallel?: Record<string, number> } }).bass?.parallel) ?? null;
   track.paramOverrides = mergeParams(track.paramOverrides || {}, {
     ...(Object.keys(sends).length ? { sends } : {}),
     ...(Object.keys(space).length ? { space } : {}),
   }) as T['paramOverrides'];
-  busOn(track, pick, { kitRoom: kitRoomBefore, bassParallel: bassParallelBefore });
-  const read: BreakKitRead = { bus: pick, swapped, shifts, backbeatDb: ROW.balance.backbeatDb, hatsDb: ROW.balance.hatsDb, bassDb: ROW.balance.bassDb ?? 0, kickRoom, sendsBefore, spaceBefore, kitRoomBefore, bassParallelBefore, giveBackDb: GIVE[pick] ?? 0, emberDb };
+  busOn(track);
+  const read: BreakKitRead = { swapped, shifts, backbeatDb: ROW.balance.backbeatDb, hatsDb: ROW.balance.hatsDb, bassDb: ROW.balance.bassDb ?? 0, kickRoom, emberDb };
   (track as T & { breakKit?: BreakKitRead }).breakKit = read;
   if (heldLeads(track)) heldAs(track, read);
   // **The break's hats ring on to their next hit** (round breaks-hats, `sounds.ringTail`): the tail on each break hat's
@@ -255,10 +205,9 @@ function quietRuns(events: PlanEvent[], back: string): void {
   }
 }
 
-/** After the trim (`set-plan.ts`): the bus's measured decibels given back, which no column of the loudness model reads. */
+/** After the trim (`set-plan.ts`): the break's room under the limiter. */
 export function breakKitTrim<T extends Track>(track: T): void {
   const k = (track as T & { breakKit?: BreakKitRead }).breakKit;
-  if (k?.giveBackDb) track.trimDb = +((track.trimDb ?? 0) + k.giveBackDb).toFixed(3);
   if (k) dynamicsAs(track, k, Number((ROW as { dynamics?: { trimDb?: number } }).dynamics?.trimDb ?? 0));
 }
 
@@ -274,108 +223,6 @@ function dynamicsAs<T extends Track>(track: T, k: BreakKitRead, db: number): voi
   const t = track as T & { aimLufs?: number };
   if (t.aimLufs != null) t.aimLufs = +(t.aimLufs + step).toFixed(3);
   k.dynamicsDb = db;
-}
-
-/** `loud=<dB>` (private): the break's room under the limiter at another amount, decibels under today's model (0 the model). */
-export const readLoud = (raw: string | null): number | null => {
-  const n = raw == null || raw === '' ? NaN : Number(raw);
-  return Number.isFinite(n) && n >= 0 && n <= 12 ? n : null;
-};
-export function loudAs<T extends Track>(track: T, under: number): T {
-  const k = (track as T & { breakKit?: BreakKitRead }).breakKit;
-  if (k) dynamicsAs(track, k, -under);
-  return track;
-}
-
-const beforeOf = (k: BreakKitRead): Before => ({ kitRoom: k.kitRoomBefore, bassParallel: k.bassParallelBefore ?? null });
-
-/** `bus=`: another candidate of the row's (or none) on a theme the kit pass played, its give-back moved with it. */
-export function kitBusAs<T extends Track>(track: T, ask: BusAsk): T {
-  const k = (track as T & { breakKit?: BreakKitRead }).breakKit;
-  if (!k) return track;
-  busOn(track, ask, beforeOf(k));
-  rideOff(track);
-  const give = ask === 'off' ? 0 : GIVE[ask] ?? 0;
-  track.trimDb = +((track.trimDb ?? 0) - k.giveBackDb + give).toFixed(3);
-  k.giveBackDb = give;
-  k.bus = ask;
-  return track;
-}
-
-/**
- * `hats=` (private, round breaks-hats): the round's other sketches, on a theme the kit pass played, audio only.
- *   `b`       the held kit without its glue: the kick back on its own bus, the hats at the hit's level they had through
- *             the glue (`held.sketches.b.hatsDb` in the place of `aroundHatsDb`)
- *   `c`       the tails alone: the hats squeezed with the glued kit as before the round
- *   `before`  the hats as they played before the round: no tail on the notes, squeezed with the glued kit
- *   `short`, `long`  the tail's other lengths (`sounds.ringSketches`), the rest as the default
- * Where the held rule does not play, `b` and `c` are the default and `before` takes the tails off.
- */
-export type RingAsk = 'b' | 'c' | 'before' | 'short' | 'long';
-export const readRing = (raw: string | null): RingAsk | null => (raw === 'b' || raw === 'c' || raw === 'before' || raw === 'short' || raw === 'long' ? raw : null);
-export function ringAs<T extends Track>(track: T, ask: RingAsk): T {
-  const k = (track as T & { breakKit?: BreakKitRead }).breakKit;
-  if (!k) return track;
-  const hats = breakHatsOf();
-  const scale = (g: number) => { if (g !== 1) for (const e of track.events as PlanEvent[]) if (e.layer === 'hats' && hats.has(e.voice)) e.p = { ...e.p, gain: +(Number(e.p?.gain ?? 1) * g).toFixed(4) }; };
-  if (ask === 'before' && k.ringTail) ringOn(track, 0, 20);
-  if ((ask === 'short' || ask === 'long') && k.ringTail) {
-    const L = (ROW.sounds as { ringSketches?: Record<string, { ringTail: number; ringDb: number }> }).ringSketches?.[ask];
-    if (L) ringOn(track, L.ringTail, L.ringDb);
-    return track;
-  }
-  if (k.aroundDb === undefined) return track;
-  const po = { ...((track.paramOverrides ?? {}) as Record<string, unknown>) } as Record<string, unknown> & { master?: Record<string, unknown> & { kitBus?: Record<string, unknown> } };
-  const { topsAround: _around, ...kb } = (po.master?.kitBus ?? {}) as Record<string, unknown>;
-  let next = kb;
-  if (ask === 'b') {
-    const { glue: _glue, kick: _kick, ...rest } = kb;
-    next = rest;
-    scale(db(Number(HELD.sketches?.b?.hatsDb ?? 0) - k.aroundDb));
-  } else scale(db(-k.aroundDb));
-  const master = { ...(po.master ?? {}) };
-  if (Object.keys(next).length) master.kitBus = next; else delete master.kitBus;
-  track.paramOverrides = { ...po, master } as T['paramOverrides'];
-  return track;
-}
-
-/** `kit=house`: the kit as it played before the round, on a theme the kit pass played (the voices, the balance, the room, the bus). */
-export function houseKit<T extends Track>(track: T): T {
-  const k = (track as T & { breakKit?: BreakKitRead }).breakKit;
-  if (!k) return track;
-  const back = ROW.sounds.backbeatLayer;
-  const B = db(k.backbeatDb), H = db(k.hatsDb), Ba = db(k.bassDb ?? 0);
-  rideOff(track);
-  for (const e of track.events as PlanEvent[]) {
-    if (e.layer === back && typeof (e.p as { gainWas?: number })?.gainWas === 'number') { const { gainWas, ...p } = e.p as { gainWas: number }; e.p = { ...p, gain: gainWas }; }
-    else if (e.layer === back && B !== 1) e.p = { ...e.p, gain: +(Number(e.p?.gain ?? 1) / B).toFixed(4) };
-    else if (e.layer === 'hats' && H !== 1 && (e.voice === 'hatBreak' || e.voice === 'hatBreakClosed')) e.p = { ...e.p, gain: +(Number(e.p?.gain ?? 1) / H).toFixed(4) };
-    if (e.voice === 'subBreak' && Ba !== 1) e.p = { ...e.p, gain: +(Number(e.p?.gain ?? 1) / Ba).toFixed(4) };
-    if (e.voice === 'kickBreak' && k.kickRoom > 0 && e.p?.room === k.kickRoom) { const p = { ...e.p }; delete p.room; e.p = p; }
-    if (k.ringTail && e.p && 'ringTail' in e.p) { const p = { ...e.p }; delete p.ringTail; delete p.ringDb; e.p = p; }
-    if (e.drawn && SWAP[e.drawn] === e.voice) {
-      const g = k.shifts[e.drawn] ?? 1;
-      if (g !== 1) e.p = { ...e.p, gain: +(Number(e.p?.gain ?? 1) / g).toFixed(6) };
-      e.voice = e.drawn; delete e.drawn;
-    }
-  }
-  const po = (track.paramOverrides ?? {}) as { master?: Record<string, unknown>; sends?: Record<string, number>; space?: Record<string, number> };
-  busOn(track, 'off', beforeOf(k));
-  const master = { ...(((track.paramOverrides ?? {}) as { master?: Record<string, unknown> }).master ?? {}) };
-  const back2 = (now: Record<string, number> | undefined, was: Record<string, number | null>) => {
-    const o = { ...(now ?? {}) };
-    for (const [key, v] of Object.entries(was)) { if (v == null) delete o[key]; else o[key] = v; }
-    return o;
-  };
-  const space = ((track.paramOverrides ?? {}) as { space?: Record<string, number> }).space;
-  const { bass: _was, harmonicEdge: _edge, cleanKeys: _clean, ...rest } = po as typeof po & { bass?: unknown; harmonicEdge?: unknown; cleanKeys?: unknown };
-  const now = (track.paramOverrides ?? {}) as { bass?: unknown; harmonicEdge?: unknown; cleanKeys?: unknown };
-  const { bass, harmonicEdge, cleanKeys } = now;
-  if ((now as { levels?: unknown }).levels) (rest as Record<string, unknown>).levels = (now as { levels?: unknown }).levels;
-  track.paramOverrides = { ...rest, master, sends: back2(po.sends, k.sendsBefore), space: back2(space, k.spaceBefore), ...(bass ? { bass } : {}), ...(harmonicEdge ? { harmonicEdge } : {}), ...(cleanKeys ? { cleanKeys } : {}) } as T['paramOverrides'];
-  track.trimDb = +((track.trimDb ?? 0) - k.giveBackDb).toFixed(3);
-  delete (track as T & { breakKit?: BreakKitRead }).breakKit;
-  return track;
 }
 
 /**
@@ -396,42 +243,20 @@ export function houseKit<T extends Track>(track: T): T {
  *     the break hats `hatsDb` up.
  * The decibels are read off one theme's stems (Eli's first main on public 2.5 against the Breaks build); a measured
  * per-theme read of the kit's lift is the next step (the plan's own read built in the round gave 2.0 of the 4.5).
- * The private switch `held=off` plays the place without the rule.
  */
 type HeldRow = {
   says: string; through: number; lanes?: string[]; openHat?: string; pumpOff?: boolean; hatsDb?: number; introHatsDb?: number;
   glue?: Record<string, number>; kickInGroup?: boolean; heldDb?: number; keysDb?: number; bassBack?: boolean; bassDb?: number;
   /** (round breaks-hats) the hats layered over the glued kit: the engine's `kitBus.topsAround`, and their step back to the hit's level */
   topsAround?: boolean; aroundHatsDb?: number;
-  /** (round breaks-hats) the private `hats=` sketches' numbers */
-  sketches?: { b?: { hatsDb?: number } };
 };
 const HELD = (ROW as unknown as { held: HeldRow }).held;
-export type HeldAsk = 'off';
-export const readHeld = (raw: string | null): HeldAsk | null => (raw === 'off' ? 'off' : null);
-
-/** The switch the plan being made was asked under (`withHeld` names it around the plan, for the planner's worker), else the page's link. */
-let planning: HeldAsk | null | undefined;
-function heldAsked(): HeldAsk | null {
-  if (typeof __PRIVATE_TOOLS__ === 'undefined' || !__PRIVATE_TOOLS__) return null;
-  if (planning !== undefined) return planning;
-  const loc = (globalThis as { location?: { search?: string } }).location;
-  return loc?.search ? readHeld(new URLSearchParams(loc.search).get('held')) : null;
-}
-export function withHeld<R>(ask: HeldAsk | null | undefined, make: () => R): R {
-  const was = planning;
-  planning = ask ?? null;
-  try { return make(); } finally { planning = was; }
-}
-/** Whether the rule plays (it does, but under the private `held=off`). */
-export const heldRuleOn = (): boolean => heldAsked() !== 'off';
-
 /**
  * The fact: a held lane sounding through `through` of the first groove's first phrase (its bars from the section's
  * first phrase to its second, else the whole section). `held`: the theme's held lanes.
  */
 export function heldLeadsOf(events: readonly PlanEvent[], sections: Track['arrangement']['sections'], barSeconds: number, held: ReadonlySet<string>): boolean {
-  if (!heldRuleOn() || !held.size) return false;
+  if (!held.size) return false;
   const first = sections.find((s) => s.kind === 'main' || s.kind === 'drop');
   if (!first) return false;
   const ph = (first as { phrases?: Array<{ startBar: number }> }).phrases ?? [];

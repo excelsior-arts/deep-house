@@ -80,21 +80,3 @@ export function rootLeanTrim<T extends { trimDb?: number }>(track: T, read: (bas
   Object.assign(k, { share, lossLu, giveBackDb });
   if (giveBackDb > 0) track.trimDb = +(was + giveBackDb).toFixed(3);
 }
-
-/**
- * `rootlevel=off` (private, his A/B): the theme as it played before the round, the give-back taken off the trim and off
- * the glue that follows it (`densityOf`'s `followsTrim`). Audio only: the plan is the same plan.
- */
-export function rootLevelOff<T extends { trimDb?: number; paramOverrides?: unknown }>(track: T): T {
-  const k = (track as T & { rootLean?: RootLeanRead }).rootLean;
-  const give = k?.giveBackDb ?? 0;
-  if (!(give > 0)) return track;
-  track.trimDb = +((track.trimDb ?? 0) - give).toFixed(3);
-  const glue = (track.paramOverrides as { master?: { busComp?: { threshold: number; followsTrim?: number } } } | undefined)?.master?.busComp;
-  if (glue?.followsTrim != null) {
-    const po = track.paramOverrides as { master: Record<string, unknown> };
-    track.paramOverrides = { ...po, master: { ...po.master, busComp: { ...glue, threshold: +(glue.threshold - give).toFixed(3), followsTrim: +(glue.followsTrim - give).toFixed(3) } } };
-  }
-  k!.giveBackDb = 0;
-  return track;
-}

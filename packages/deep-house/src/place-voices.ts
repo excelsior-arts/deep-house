@@ -31,10 +31,7 @@
 // voice plays again as a riff (`src/riff-phrase.ts`): open strokes and written muted ones, rests, a pickup, an answer
 // every fourth bar, drawn by the seed and the birds, on the theme's chords.
 //
-// The default where a place's entry names a row (his word, 11-11: "have that switch on for breaks"). The way back is
-// private: `voices=house` (the private tier only) plays the house's voices there as before the round, read as the plan
-// is made and carried in the bypass for the planner's worker (`withVoices`, as `withHeld` is). `voices=big` is the
-// default's old name and reads as nothing.
+// The default where a place's entry names a row (his word, 11-11: "have that switch on for breaks").
 
 import FILE from '../recipes/arrangement/place-voices.json' with { type: 'json' };
 import { Rng } from './rng.ts';
@@ -104,23 +101,6 @@ interface Row {
   lanes: Readonly<Record<string, readonly Family[]>>;
 }
 const ROWS = (FILE as unknown as { rows: Record<string, Row> }).rows;
-
-export type VoicesAsk = 'house';
-export const readVoices = (raw: string | null): VoicesAsk | null => (raw === 'house' ? 'house' : null);
-
-/** The switch the plan being made was asked under (`withVoices` names it around the plan, for the planner's worker), else the page's link. */
-let planning: VoicesAsk | null | undefined;
-export function ownVoicesAsked(): boolean {
-  if (typeof __PRIVATE_TOOLS__ === 'undefined' || !__PRIVATE_TOOLS__) return true;
-  if (planning !== undefined) return planning !== 'house';
-  const loc = (globalThis as { location?: { search?: string } }).location;
-  return !(loc?.search && readVoices(new URLSearchParams(loc.search).get('voices')) === 'house');
-}
-export function withVoices<R>(ask: VoicesAsk | null | undefined, make: () => R): R {
-  const was = planning;
-  planning = ask ?? null;
-  try { return make(); } finally { planning = was; }
-}
 
 /**
  * **A held-led theme keeps its own held layer and front** (his ear, 11-11, on Drive - Eli's Ignition under the switch:

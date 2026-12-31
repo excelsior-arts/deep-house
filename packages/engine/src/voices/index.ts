@@ -65,9 +65,6 @@ import congaRow from '../../sounds/drum/conga.json' with { type: 'json' };
 import bongoRow from '../../sounds/drum/bongo.json' with { type: 'json' };
 import snareRow from '../../sounds/drum/snare.json' with { type: 'json' };
 import snareBreakRow from '../../sounds/drum/snareBreak.json' with { type: 'json' };
-import snareBreakARow from '../../sounds/drum/snareBreakA.json' with { type: 'json' };
-import snareBreakSquashRow from '../../sounds/drum/snareBreakSquash.json' with { type: 'json' };
-import snareBreakLowRow from '../../sounds/drum/snareBreakLow.json' with { type: 'json' };
 import kickBreakRow from '../../sounds/drum/kickBreak.json' with { type: 'json' };
 import kickBreakRootRow from '../../sounds/drum/kickBreakRoot.json' with { type: 'json' };
 import hatBreakRow from '../../sounds/noise/hatBreak.json' with { type: 'json' };
@@ -535,12 +532,9 @@ export const REGISTRY: Descriptor[] = [
   sound(snareCrackRow),
   sound(snareGhostRow),
   // round snare-real (11-05): the snare with a head (modes, wires that follow it, the stick), swapped in by rule, held at nought by name;
-  // refit to the big beat benchmark in round bigbeat-sound, its first revision and two candidates beside it on the private switch
+  // refit to the big beat benchmark in round bigbeat-sound
   sound(snareBreakRow),
-  sound(snareBreakARow),
-  sound(snareBreakSquashRow),
-  sound(snareBreakLowRow),
-  // round bigbeat-sound (11-05): the broken kit's kick and hats fitted to the big beat benchmark, on the private switch only
+  // round bigbeat-sound (11-05): the broken kit's kick and hats fitted to the big beat benchmark
   sound(kickBreakRow),
   sound(hatBreakRow),
   // round breaks-kit (11-06): the broken kit's closed hat, the benchmark's own ring; the kit's sounds by default where the kit is in front

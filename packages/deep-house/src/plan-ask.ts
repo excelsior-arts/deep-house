@@ -24,8 +24,6 @@ import { accompanimentFor } from './recipe-request.ts';
 import { developmentFor } from './development.ts';
 import { bassLaneOf, keepBassLane } from './generator.ts';
 import { applyBypass } from './set-plan.ts';
-import { withHeld } from './break-kit.ts';
-import { withVoices } from './place-voices.ts';
 import { programOf, adoptProgram } from './performance.ts';
 import type { Bypass, MixOptions, SetTrack } from './set-plan.ts';
 import type { Program } from '@deep-house/engine/program';
@@ -85,7 +83,7 @@ export function askOf(seed: string | number, index: number, opts: Partial<MixOpt
 
 /** The plan a request makes on this thread: `planTheme`, the bypass folded in. The fallback and the check's reference. */
 export const planHere = (seed: string | number, index: number, opts: Partial<MixOptions>, bypass: Bypass | null): SetTrack =>
-  applyBypass(withHeld(bypass?.held, () => withVoices(bypass?.voices, () => planTheme(seed, index, opts))), bypass);
+  applyBypass(planTheme(seed, index, opts), bypass);
 
 /** A plan made in the worker, kept there by its request: the plan itself, its bass lane, and its program once asked for. */
 export interface Planned { plan: SetTrack; lane: ReadonlySet<string> | null; program: Program | null }

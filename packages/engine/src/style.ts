@@ -664,7 +664,12 @@ export interface SetRules {
    * swap. A planned seam keeps `swapAfterBars`, `harmonicCross` and the
    * record's blend, in bars. Absent, the hand's seam is the planned one's.
    */
-  handSeam?: { swapSeconds: number; fadeSeconds: number; crossSeconds: number };
+  handSeam?: { swapSeconds: number; fadeSeconds: number; crossSeconds: number; stated?: boolean };
+  /**
+   * A hand's seam whose length was stated (`mixsec`, round mixsec): the swap is where its seconds put it, never moved to
+   * the arriving phrase line or held to two clocks' own count. Written on a seam's own options, never on a style.
+   */
+  swapStated?: boolean;
 }
 
 /** A treatment's own numbers: what it multiplies, and over how many bars. */

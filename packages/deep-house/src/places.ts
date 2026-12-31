@@ -246,7 +246,7 @@ export interface LaneSoundEntry extends PlaceEntry {
   /**
    * the place's own voices (round bigbeat-grit-voices, `src/place-voices.ts`): a row of `recipes/arrangement/place-voices.json`
    * the place's held lane, struck lane, bass and seam gesture are drawn from by the birds, in the place of this entry's
-   * sound (the private `voices=house` plays the entry as it did before the row)
+   * sound
    */
   voices?: string;
 }

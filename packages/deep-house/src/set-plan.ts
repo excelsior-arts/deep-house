@@ -55,22 +55,18 @@ import { classicRoles, keepHeld } from './roles.ts';
 import { tranceDrawn, frontOf } from './trance-drawn.ts';
 import { rollsAtBuilds } from './build-roll.ts';
 import { grooveSketch, readGroove, type GrooveAsk } from './groove-sketch.ts';
-import { bigBeatSketch, readBigBeat, type BigBeatAsk } from './big-beat-sketch.ts';
 import { KIT_IN_FRONT } from './broken-mix.ts';
-import { snareSketch, readSnare, type SnareAsk } from './snare-sketch.ts';
 import { rootScaleTrim } from './root-scale.ts';
-import { rootLeanTrim, rootLevelOff } from './root-lean.ts';
-import { lineLiftTrim, lineLiftRead, lineDown, lineLevelOff } from './line-lift.ts';
+import { rootLeanTrim } from './root-lean.ts';
+import { lineLiftTrim, lineLiftRead, lineDown } from './line-lift.ts';
 import { kickDrop, type RoomKick } from './kick-drop.ts';
-import { breakKitTrim, houseKit, kitBusAs, loudAs, readBus, readHeld, readLoud, readRing, ringAs, type BusAsk, type HeldAsk, type RingAsk } from './break-kit.ts';
-import { readVoices, type VoicesAsk } from './place-voices.ts';
-import { MIX_SKETCHES, readMix, type MixAsk } from './mix-sketch.ts';
+import { breakKitTrim } from './break-kit.ts';
 import { darkFronts, type DarkFrontsGiven, type DarkFrontsRead } from './dark-fronts.ts';
 import { longMainHint, spliceSplits, type LongMainHint } from './long-main.ts';
 import { feltPulseOf } from './beat-reading.ts';
 import { twoTonePass } from './two-tone.ts';
 import { breakSketch, readBreaks, breakCeiling, keepThin, growBeds, carryTails } from './break-bed.ts';
-import { seamPlan, blendAsked, seamTempo, glideBarsFor, freeSides, freeSeamBars, isFree, splitSeamBars, listPull, SPLIT_SWAP_BARS, programOf, beatLed, BEAT_LED, BEAT_DRIVE } from './performance.ts';
+import { seamPlan, blendAsked, seamTempo, glideBarsFor, freeSides, freeSeamBars, isFree, splitSeamBars, listPull, PHRASE_BARS, SPLIT_SWAP_BARS, programOf, beatLed, BEAT_LED, BEAT_DRIVE } from './performance.ts';
 import { HOLE_ALL, holeOfBus } from '@deep-house/engine/schedule';
 import { clockAt, freeBlendSeconds, freeRingSeconds, FREE_BPM } from './musical-time.ts';
 import { lengthMargin, type StylePlaces, type Place } from './places.ts';
@@ -316,28 +312,6 @@ export interface Bypass {
   noGrit?: true;
   /** a groove sketch for his A/B (pass 2 of trance-drawn, `groove=uplifting`, the private tier only, `src/groove-sketch.ts`) */
   groove?: GrooveAsk;
-  /** the bass that follows the kick, his picture, for his A/B (round bigbeat, `rig=2`, the private tier only, `src/big-beat-sketch.ts`) */
-  bigbeat?: BigBeatAsk;
-  /** the break snare's candidates for his A/B (rounds snare-real and bigbeat-sound, `snare=a|house|squash|low`, the private tier only, `src/snare-sketch.ts`) */
-  snare?: SnareAsk;
-  /** the break's room under the limiter at another amount, decibels under the model (`loud=`, private, `src/break-kit.ts`) */
-  loud?: number;
-  /** the kit in front as it played before the round, for his A/B (round breaks-kit, `kit=house`, the private tier only, `src/break-kit.ts`) */
-  kit?: 'house';
-  /** the kit's bus, another candidate or none (round breaks-kit, `bus=a|b|c|off`, the private tier only) */
-  bus?: BusAsk;
-  /** the held-leads rule off (round breaks-drive, `held=off`, the private tier only, `src/break-kit.ts`): read as the plan is made */
-  held?: HeldAsk;
-  /** the break hats' sketches (round breaks-hats, `hats=b|c|before`, the private tier only, `src/break-kit.ts`): audio only */
-  ring?: RingAsk;
-  /** the place's own voices (round bigbeat-grit-voices, the way back `voices=house`, the private tier only, `src/place-voices.ts`): read as the plan is made */
-  voices?: VoicesAsk;
-  /** the mix review's sketches (round review-mix, `mix=`, the private tier only, `src/mix-sketch.ts`) */
-  mix?: MixAsk;
-  /** the level Root's lean takes left off, as it played before the round, for his A/B (round root-level, `rootlevel=off`, the private tier only, `src/root-lean.ts`): audio only */
-  rootLevel?: 'off';
-  /** the level a struck saw line adds left on, as it played before the round, for his A/B (round trance-bass-level, `linelevel=off`, the private tier only, `src/line-lift.ts`): audio only */
-  lineLevel?: 'off';
 }
 
 /**
@@ -414,47 +388,13 @@ export function readBypass(search?: string | null): Bypass | null {
   // A groove sketch (pass 2 of trance-drawn): a dev or preview build only, as `reach=` is; a release reads nothing
   const groove = typeof __PRIVATE_TOOLS__ !== 'undefined' && !!__PRIVATE_TOOLS__ ? readGroove(q.get('groove')) : null;
   if (groove) on.push(`groove sketch (${groove})`);
-  // The big beat sketch (round bigbeat): the same tier, the same rule
-  const bigbeat = typeof __PRIVATE_TOOLS__ !== 'undefined' && !!__PRIVATE_TOOLS__ ? readBigBeat(q.get('rig')) : null;
-  if (bigbeat) on.push('the bass follows the kick (rig 2)');
-  // The snare's candidates (round snare-real): a dev or preview build only, as `groove=` is
-  const snare = typeof __PRIVATE_TOOLS__ !== 'undefined' && !!__PRIVATE_TOOLS__ ? readSnare(q.get('snare')) : null;
-  if (snare) on.push(`snare ${snare}`);
-  const loud = typeof __PRIVATE_TOOLS__ !== 'undefined' && !!__PRIVATE_TOOLS__ ? readLoud(q.get('loud')) : null;
-  if (loud != null) on.push(`loud ${loud}`);
-  // The kit in front's switches (round breaks-kit): the kit before the round, and the bus's candidates
-  const kit = typeof __PRIVATE_TOOLS__ !== 'undefined' && !!__PRIVATE_TOOLS__ && q.get('kit') === 'house' ? 'house' as const : null;
-  if (kit) on.push('the house kit');
-  const bus = typeof __PRIVATE_TOOLS__ !== 'undefined' && !!__PRIVATE_TOOLS__ ? readBus(q.get('bus')) : null;
-  if (bus) on.push(`the kit's bus ${bus}`);
-  // The held-leads rule off (round breaks-drive): the same tier, the same rule
-  const held = typeof __PRIVATE_TOOLS__ !== 'undefined' && !!__PRIVATE_TOOLS__ ? readHeld(q.get('held')) : null;
-  if (held) on.push(`held ${held}`);
-  // The break hats' sketches (round breaks-hats): the same tier, audio only
-  const ring = typeof __PRIVATE_TOOLS__ !== 'undefined' && !!__PRIVATE_TOOLS__ ? readRing(q.get('hats')) : null;
-  if (ring) on.push(`the break hats ${ring}`);
-  // The house's voices in the place of a place's own (round bigbeat-grit-voices, the way back): the same tier, read as the plan is made
-  const voices = typeof __PRIVATE_TOOLS__ !== 'undefined' && !!__PRIVATE_TOOLS__ ? readVoices(q.get('voices')) : null;
-  if (voices) on.push('the house\'s voices');
-  // The mix review's sketches (round review-mix): the same tier, audio only
-  // The level Root's lean takes left off (round root-level, his A/B): the same tier, audio only
-  const rootLevel = typeof __PRIVATE_TOOLS__ !== 'undefined' && !!__PRIVATE_TOOLS__ && q.get('rootlevel') === 'off' ? 'off' as const : null;
-  if (rootLevel) on.push('Root\'s level as before');
-  // The level a struck saw line adds left on (round trance-bass-level, his A/B): the same tier, audio only
-  const lineLevel = typeof __PRIVATE_TOOLS__ !== 'undefined' && !!__PRIVATE_TOOLS__ && q.get('linelevel') === 'off' ? 'off' as const : null;
-  if (lineLevel) on.push('the bass line\'s level as before');
-  const mix = typeof __PRIVATE_TOOLS__ !== 'undefined' && !!__PRIVATE_TOOLS__ ? readMix(q.get('mix')) : null;
-  if (mix) {
-    for (const m of mix) if (MIX_SKETCHES[m].params) params = mergeParams(params || {}, MIX_SKETCHES[m].params!);
-    on.push(`mix ${mix.join('.')}`);
-  }
   const strip: string[][] = [];
   for (const [k, paths] of Object.entries(GRAIN_ROWS)) if (off(k)) { strip.push(...paths); on.push(k === 'spark' ? 'grain' : k === 'sparkdrums' ? 'drums grain' : k.replace('spark', 'grain ')); }
   if (!on.length) return null;
   // The bass's drive is the line's own clip where a place's roles took the
   // copy in parallel off (round DUB-2), so the switch takes that too.
   const noGrit = on.includes('bassdrive');
-  return { params, ...(sub != null ? { subDb: sub } : {}), label: on.join(', '), ...(strip.length ? { strip } : {}), ...(roles ? { roles } : {}), ...(noGrit ? { noGrit: true as const } : {}), ...(groove ? { groove } : {}), ...(bigbeat ? { bigbeat } : {}), ...(snare ? { snare } : {}), ...(loud != null ? { loud } : {}), ...(kit ? { kit } : {}), ...(bus ? { bus } : {}), ...(held ? { held } : {}), ...(ring ? { ring } : {}), ...(voices ? { voices } : {}), ...(mix ? { mix } : {}), ...(rootLevel ? { rootLevel } : {}), ...(lineLevel ? { lineLevel } : {}) };
+  return { params, ...(sub != null ? { subDb: sub } : {}), label: on.join(', '), ...(strip.length ? { strip } : {}), ...(roles ? { roles } : {}), ...(noGrit ? { noGrit: true as const } : {}), ...(groove ? { groove } : {}) };
 }
 
 // Fold the bypass into one theme's audio-level overrides. The plan is not
@@ -479,19 +419,6 @@ export function applyBypass<T extends Track>(track: T, bypass: Bypass | null): T
     track.events = track.events.map((e) => e.layer === 'bass' && lines.has(e.voice) ? { ...e, p: { ...e.p, grit: 0 } } : e);
   }
   if (bypass.groove) grooveSketch(track, bypass.groove);
-  if (bypass.bigbeat) bigBeatSketch(track, bypass.bigbeat);
-  // the kit before the round at the level the trim gave it then: the model's own read of the two plans, the difference
-  if (bypass.kit === 'house' && (track as T & { breakKit?: unknown }).breakKit && track.style) {
-    const was = loudnessTrimDb(track, track.style);
-    houseKit(track);
-    track.trimDb = +((track.trimDb ?? 0) + loudnessTrimDb(track, track.style) - was).toFixed(3);
-  }
-  else if (bypass.bus) kitBusAs(track, bypass.bus);
-  if (bypass.ring && bypass.kit !== 'house') ringAs(track, bypass.ring);
-  if (bypass.snare) snareSketch(track, bypass.snare);
-  if (bypass.loud != null) loudAs(track, bypass.loud);
-  if (bypass.rootLevel === 'off') rootLevelOff(track);
-  if (bypass.lineLevel === 'off') lineLevelOff(track);
   if (bypass.params) track.paramOverrides = mergeParams(track.paramOverrides, bypass.params);
   if (bypass.strip) {
     const room = mergeParams(track.paramOverrides, {}) as PlainTable;
@@ -501,24 +428,6 @@ export function applyBypass<T extends Track>(track: T, bypass: Bypass | null): T
       if (at) delete at[path[path.length - 1]];
     }
     track.paramOverrides = room as typeof track.paramOverrides;
-  }
-  if (bypass.mix) {
-    for (const name of bypass.mix) {
-      const m = MIX_SKETCHES[name];
-      if (m.eq) {
-        // on the theme's own gains, whatever its place gave it
-        const own = mergeParams(clone(track.style.base), track.paramOverrides || {}).master as unknown as Record<string, number>;
-        const master: Record<string, number> = {};
-        for (const [band, db] of Object.entries(m.eq)) master[band] = +(own[band] + (db ?? 0)).toFixed(3);
-        track.paramOverrides = mergeParams(track.paramOverrides, { master });
-      }
-      if (m.bassSemis) {
-        const by = m.bassSemis;
-        const up = (v: unknown) => (typeof v === 'number' ? v + by : v);
-        track.events = track.events.map((e) => e.layer === 'bass' && typeof e.p?.midi === 'number'
-          ? { ...e, p: { ...e.p, midi: e.p.midi + by, ...('slideFrom' in e.p ? { slideFrom: up(e.p.slideFrom) } : {}), ...('glideFrom' in e.p ? { glideFrom: up(e.p.glideFrom) } : {}) } } as typeof e : e);
-      }
-    }
   }
   if (bypass.subDb != null) {
     // The room's own level is the planned one less the step the plan took.
@@ -1354,7 +1263,7 @@ export interface SetPlan {
 export const swapAfterBars = (blendBars: number, o: { swapAfterBars: number }) =>
   Math.max(1, Math.min(o.swapAfterBars, Math.floor(blendBars / 2)));
 /** ...and on two clocks, four arriving bars in at the most (`SPLIT_SWAP_BARS`): the outgoing beat has already left */
-export const splitSwap = <O extends { swapAfterBars: number }>(o: O): O => ({ ...o, swapAfterBars: Math.min(o.swapAfterBars, SPLIT_SWAP_BARS) });
+export const splitSwap = <O extends { swapAfterBars: number; swapStated?: boolean }>(o: O): O => (o.swapStated ? o : { ...o, swapAfterBars: Math.min(o.swapAfterBars, SPLIT_SWAP_BARS) });
 
 /**
  * **The lead: how long the arriving theme is heard before its groove lands** (round mix-voices, his word 10-30: *"our
@@ -1393,16 +1302,28 @@ export function seamLead(bars: number, barSeconds: number, phrase: number, recor
  *
  * @param atInRecord the blend's first instant in the record's own seconds
  * @param recordRate the record's own seconds a context second
+ * @param entryS where the arriving theme enters, in its own seconds: its top, or its first main part (`mainEntry`)
  */
 export function leadFor(record: SetTrack, arriving: SetTrack, atInRecord: number, recordRate: number, bars: number, barSeconds: number, least: number,
-  o: { harmonicCross?: { related: number } } = {}): number {
+  o: { harmonicCross?: { related: number }; swapStated?: boolean } = {}, entryS = 0): number {
+  // a stated length (`mixsec`) is the length: no phrase line stretches it
+  if (o.swapStated) return least;
   const leftS = (record.bars * record.barSeconds - atInRecord) / recordRate;
   const lead = seamLead(bars, barSeconds, phraseBarsOf(arriving), leftS, record.barSeconds / recordRate, least, keysFit(record, arriving, o));
   // a longer lead is for the arriving voices: where its theme strikes no harmonic note in it (an intro of drums alone),
   // the swap stays where it was (a render: Drive - Cloudburst into Drive - Supercell, whose intro is a kick, only
   // lost the record's voices to it)
-  const voices = programOf(arriving).events.some((e) => (e.bus === 'melodic' || e.bus === 'keys') && e.t < lead * arriving.barSeconds);
+  const voices = programOf(arriving).events.some((e) => (e.bus === 'melodic' || e.bus === 'keys') && e.t >= entryS - 1e-9 && e.t < entryS + lead * arriving.barSeconds);
   return voices ? lead : least;
+}
+/**
+ * **Where a theme's first main part begins**, in its own seconds (round mixsec: a host page whose visitor stays half a
+ * minute asks for it, so what is heard is not only an intro): the first section the plan calls a main or a drop, whichever
+ * comes first; its top where it has neither.
+ */
+export function mainEntry(t: { arrangement?: { sections?: ReadonlyArray<{ kind: string; startBar: number }> } | null; barSeconds: number }): number {
+  const s = t.arrangement?.sections?.find((x) => x.kind === 'main' || x.kind === 'drop');
+  return s ? s.startBar * t.barSeconds : 0;
 }
 /** whether two themes' keys fit (the key rule): `related` notes of seven in common, or no harmonic cross in the style */
 export const keysFit = (a: SetTrack, b: SetTrack, o: { harmonicCross?: { related: number } }): boolean =>
@@ -1451,6 +1372,14 @@ export interface SeamShape {
   split: boolean;
   /** whether the arriving theme strikes a harmonic note in the lead: where it does not, nothing crosses before the swap */
   voices: boolean;
+  /**
+   * **A brief mix** (round mixsec): stated (`mixsec`) and under a phrase to the swap. There is no lead to share out, so
+   * the record's bass and kick play to the swap itself (a half bar and a beat before it; the arriving ones land on it,
+   * so never two), and the arriving theme rises in half a bar with all its voices from the first instant: a render of
+   * the longer mix's shares at two seconds left half a bar 13 dB down before the swap, and lost an ambient theme's one
+   * struck note of its first ten seconds, so the mix fell to silence after the record had gone.
+   */
+  brief?: boolean;
 }
 type ShapeProgram = { events: ReadonlyArray<{ t: number; bus: string; layer?: string }> };
 export function seamShape(x: {
@@ -1490,10 +1419,13 @@ export function seamShape(x: {
   // lone pad, sat 8-14 dB under the flanks for seven seconds; Vibe - Deep Dive into Vibe - Drizzle, its intro
   // keys, pad and effects, bridged at the flanks' level with the limiter idle, where Deep Dive's drums kept on loaded
   // it in half the lead (0.54 against 0.08)
-  if (way === 'deep' && (!bridge || (!related && Math.max(drums, kick) >= 0.5 && bedOf(tp, b0, b1) < 2))) way = 'lift';
+  // ...nor is there a bridge in a brief mix (`SeamShape.brief`): the record's groove dropped for a bar or two under a
+  // theme still fading up is a hole, so it plays to the swap
+  const brief = !!x.o.swapStated && lead < PHRASE_BARS;
+  if (way === 'deep' && (brief || !bridge || (!related && Math.max(drums, kick) >= 0.5 && bedOf(tp, b0, b1) < 2))) way = 'lift';
   const carrier: SeamShape['carrier'] = way === 'deep' ? 'none'
     : drums >= 0.75 ? 'drums' : kick >= 0.75 ? 'kick' : 'arriving';
-  return { way, beatLed: bl, lead, carrier, related, split: x.split, voices: bridge };
+  return { way, beatLed: bl, lead, carrier, related, split: x.split, voices: bridge, ...(brief ? { brief: true } : {}) };
 }
 
 /**
@@ -2028,7 +1960,7 @@ function handOverCurves(m: SeamMoment, s: SeamShape, o: MixOptions): SeamWrite {
   // the arriving theme: heard from its first bar, full by the lead's middle; where its aim is past the cap from the
   // record's, full at the record's aim within the cap, and to its own over its first phrase after the swap (`ENTRY_GLIDE`)
   const enter = entryOffsetDb(m.fromAimLufs, m.toAimLufs), top = Math.pow(10, enter / 20);
-  const inAt = Math.min(at + bar, half);
+  const inAt = s.brief ? at + bar / 2 : Math.min(at + bar, half);
   const toFader = pointLine().set(0.0001, at).exp(top * Math.pow(10, HANDOVER_CURVES.inDb / 20), inAt);
   const full = half > inAt + 1e-6 ? half : inAt + bar / 2;
   toFader.lin(top, full);
@@ -2042,7 +1974,7 @@ function handOverCurves(m: SeamMoment, s: SeamShape, o: MixOptions): SeamWrite {
   const toDrumsAt = deep || (two && s.carrier !== 'arriving') ? swapAt : at;
   if (toDrumsAt > at) holes.push({ deck: 'to', group: holeOfBus('drums'), gap: [0, toOwn(toDrumsAt) - 1e-6] });
   // its rhythmic voices from the lead's middle
-  if (half > at) holes.push({ deck: 'to', group: holeOfBus('keys'), gap: [0, toOwn(half) - 1e-6] });
+  if (half > at && !s.brief) holes.push({ deck: 'to', group: holeOfBus('keys'), gap: [0, toOwn(half) - 1e-6] });
 
   // the record's low end: deep, it goes with the drums at the first instant; on two clocks beat-led, the weight goes
   // over the bar before the lead's middle, where the arriving voices take over; on one clock beat-led it is trimmed to
@@ -2054,8 +1986,8 @@ function handOverCurves(m: SeamMoment, s: SeamShape, o: MixOptions): SeamWrite {
   const crossAt = s.voices === false ? swapAt : half;
   const voicesAt = crossing ? Math.max(at, crossAt - o.harmonicCross!.crossBars * bar) : at;
   if (deep || two) {
-    const goes = deep ? voicesAt : Math.max(at, half - bar);
-    line('from', subGain, pointLine().set(1, at).set(1, goes).lin(0.0001, goes + bar).pts);
+    const goes = deep ? voicesAt : s.brief ? swapAt - bar / 2 : Math.max(at, half - bar);
+    line('from', subGain, pointLine().set(1, at).set(1, goes).lin(0.0001, s.brief ? swapAt : goes + bar).pts);
     holes.push({ deck: 'from', group: o.bassGroup, gap: [own(goes), Infinity] });
   } else {
     const trim = Math.pow(10, o.seamSubTrimDb / 20);
@@ -2063,7 +1995,7 @@ function handOverCurves(m: SeamMoment, s: SeamShape, o: MixOptions): SeamWrite {
   }
   // its kick
   const kickFrom = deep ? own(voicesAt) : two && s.way === 'lift' && s.carrier === 'drums' ? own(half)
-    : s.carrier === 'kick' ? m.swapInFrom - m.outgoingBar / 4
+    : s.carrier === 'kick' || s.brief ? m.swapInFrom - m.outgoingBar / 4
     : m.swapInFrom - m.outgoingBar;
   if (deep || two || m.toKick !== false) holes.push({ deck: 'from', group: o.swapGroup, gap: [kickFrom, Infinity] });
   // its top percussion: out first where deep; to the swap on two clocks; on under the arriving groove on one

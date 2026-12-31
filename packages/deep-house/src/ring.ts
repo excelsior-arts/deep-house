@@ -2068,16 +2068,11 @@ function drawLanes(
  *   - **changed** (it plays, with a level, sends, a moved line or a stage block on its bus moved): a short bright stroke
  *     on the lane just past twelve, where the theme begins, in a dark gap of its own so it reads over the bars; and a
  *     dot by the lane's letter where the letters show (not on a phone).
- * Line work, no glow; drawn when the desk or the theme changes, never on a beat. `lanemark=off` on the private tier
- * takes it away (`lane-marks.ts` says which lane is which).
+ * Line work, no glow; drawn when the desk or the theme changes, never on a beat (`lane-marks.ts` says which lane is which).
  */
-const LANE_MARK: 'a' | null = (() => {
-  // the TV's page marks nothing: it keeps none of the phone's desk and is told nothing of it (`tv-feed.ts`), so a mark
-  // read off the store at its boot would stand stale over every theme after (the 11-18 review)
-  if (TV_VIEW) return null;
-  if (typeof __PRIVATE_TOOLS__ === 'undefined' || !__PRIVATE_TOOLS__) return 'a';
-  return linkRaw('lanemark') === 'off' ? null : 'a';
-})();
+// the TV's page marks nothing: it keeps none of the phone's desk and is told nothing of it (`tv-feed.ts`), so a mark
+// read off the store at its boot would stand stale over every theme after (the 11-18 review)
+const LANE_MARKS = !TV_VIEW;
 /** An off lane's bars and letter, as a share of their own light. */
 const OFF_LIGHT = 0.18;
 const OFF_LETTER = 0.25;
@@ -2091,7 +2086,7 @@ let laneMarkKey = '';
 const eventsIds = new WeakMap<object, number>();
 let eventsSerial = 0;
 function paintLaneMarks(r: Readout): void {
-  if (!LANE_MARK || !r.track) return;
+  if (!LANE_MARKS || !r.track) return;
   const mix = control.state.mix;
   const rec = mix && mix.record && (mix.record.track as { index?: number }).index === (r.track as { index?: number }).index ? mix.record : null;
   const events = (rec ? rec.program.events : r.track.events) as unknown as Parameters<typeof laneMarks>[1];
@@ -2101,7 +2096,7 @@ function paintLaneMarks(r: Readout): void {
   if (key === laneMarkKey) return;
   laneMarkKey = key;
   if (!laneMarkG) {
-    laneMarkG = el('g', { id: 'laneMarks', 'data-look': LANE_MARK }, outerSvg) as unknown as SVGGElement;
+    laneMarkG = el('g', { id: 'laneMarks', 'data-look': 'a' }, outerSvg) as unknown as SVGGElement;
   }
   const g = laneMarkG;
   clear(g);
@@ -2140,7 +2135,7 @@ function paintLaneMarks(r: Readout): void {
 // written, so the readout a move emits was painted from the desk before it, and on a paused page a Mute's mark waited
 // for the next readout. The store says when it has moved (another tab's RESET with it).
 watchDesk(() => {
-  if (LANE_MARK && last) paintLaneMarks(last);
+  if (LANE_MARKS && last) paintLaneMarks(last);
 });
 
 function buildTimeline(r: Readout) {
@@ -2213,7 +2208,7 @@ function buildTimeline(r: Readout) {
   });
   // the machine view's marks on the lanes just drawn, in the same task: a readout's paint came before the rebuild, so
   // an off lane stood lit for a frame on a theme change, and on a stopped page until the next readout (the 11-18 review)
-  if (LANE_MARK) paintLaneMarks(r);
+  if (LANE_MARKS) paintLaneMarks(r);
 }
 
 /**
@@ -8623,8 +8618,8 @@ function transportFlipped(r: Readout) {
 
 function onReadout(r: Readout) {
   last = r;
-  // the machine view's marks on the track circles, where a look is named (round machine-midi)
-  if (LANE_MARK) paintLaneMarks(r);
+  // the machine view's marks on the track circles (round machine-midi)
+  if (LANE_MARKS) paintLaneMarks(r);
   // (the TV's page has no lock screen to hand a cover to, and no hand for the die: tv-mode.ts)
   if (!TV_VIEW && !WIDGET_VIEW) coverDue(r);
   if (wasPlaying !== null && wasPlaying !== r.playing) transportFlipped(r);

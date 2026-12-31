@@ -1955,7 +1955,9 @@ export function seamFromHere(
  *
  * @param barSeconds a bar of the grid the blend is played on, in seconds
  */
-export interface HandSeam { swapSeconds: number; fadeSeconds: number; crossSeconds: number }
+export interface HandSeam { swapSeconds: number; fadeSeconds: number; crossSeconds: number;
+  /** the seconds were stated (`mixsec`), so nothing stretches them to a phrase line (`leadFor`) */
+  stated?: boolean }
 export interface HarmonicCrossBars { fadeBars: number; crossBars: number; related: number; lpHz: number }
 export interface HandSeamBars {
   /** bars into the blend the low end changes hands */
@@ -1964,15 +1966,36 @@ export interface HandSeamBars {
   blend: number;
   /** the harmonic cross in bars of the same grid, or none where the style has none */
   cross: HarmonicCrossBars | undefined;
+  /** the seconds these bars were counted from: carried with the seam, so a bar counted again reads the same ones */
+  of?: HandSeam;
+}
+/** **The seconds a mix a hand asks for may be stated at** (`mixsec`, round mixsec): a bar of the fastest place at the least, about a planned seam at the most. */
+export const MIX_SEC = Object.freeze({ least: 1, most: 30 });
+/** A stated mix length off an address or a control, clamped to `MIX_SEC`; `null` (the style's own) for anything that is not a number. */
+export function mixSecOf(raw: string | number | null | undefined): number | null {
+  if (raw == null || String(raw).trim() === '') return null;
+  const n = Number(raw);
+  return Number.isFinite(n) ? Math.max(MIX_SEC.least, Math.min(MIX_SEC.most, n)) : null;
+}
+/**
+ * **The hand's seconds at a stated length** (round mixsec; the owner, 12-29: *"some super quick mix. So it's not going to
+ * be like abrupt, but smooth, but still like fast enough"*): the swap where it was stated, the fade and the cross in the
+ * proportion the style has them. Unstated, or stated at the style's own number, it is the style's own object.
+ */
+export function handSeamAt(hand: HandSeam | undefined, seconds: number | null): HandSeam | undefined {
+  if (!hand || seconds == null || Math.abs(seconds - hand.swapSeconds) < 1e-9) return hand;
+  const k = seconds / hand.swapSeconds;
+  return { swapSeconds: seconds, fadeSeconds: hand.fadeSeconds * k, crossSeconds: hand.crossSeconds * k, stated: true };
 }
 export function handSeamBars(hand: HandSeam | undefined, barSeconds: number, cross: HarmonicCrossBars | undefined, swapAfterBars: number): HandSeamBars {
-  if (!hand || !(barSeconds > 0)) return { swap: swapAfterBars, blend: swapAfterBars * 2, cross };
+  if (!hand || !(barSeconds > 0)) return { swap: swapAfterBars, blend: swapAfterBars * 2, cross, of: hand };
   const bars = (seconds: number, least: number) => Math.max(least, Math.round(seconds / barSeconds));
   const swap = bars(hand.swapSeconds, 1);
   return {
     swap,
     blend: Math.max(2, swap * 2),
     cross: cross ? { ...cross, fadeBars: bars(hand.fadeSeconds, 1), crossBars: bars(hand.crossSeconds, 1) } : undefined,
+    of: hand,
   };
 }
 

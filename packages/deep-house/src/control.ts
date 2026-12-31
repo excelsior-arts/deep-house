@@ -8,7 +8,8 @@
 
 import { createMix, startMark, primeStart, planTheme, seamPlan, blendAsked, recipesFor, spellFor, strategyFor, DEFAULT_STRATEGY, HOUSE, applyBypass, readBypass } from './mix.ts';
 import { sameSpell, spellQuery, spellFromQuery } from './spell.ts';
-import { listPull, isFree } from './performance.ts';
+import { listPull, isFree, mixSecOf } from './performance.ts';
+import { mainEntry } from './set-plan.ts';
 import { linkRead, linkHere, linkWrite, linkRaw, linkBare, linkOver, linkSameSound, pageDefault, linkWithTime, linkWithout, linkTimeStart } from './link.ts';
 import type { LinkProblem, LinkState } from './link.ts';
 import { recipeById } from './recipes.ts';
@@ -761,6 +762,18 @@ export interface Readout {
   render: RenderState;
 }
 
+/** How a stated place is asked for (`playPlace`): whose ask it is, where it hands over and where it enters. */
+export interface PlaceAsk {
+  /** the playlist's own next track, waiting for the record's own seam line */
+  atSeam?: boolean;
+  /** no hand asked: a stated mix length is not read (`atSeam` is one) */
+  own?: boolean;
+  /** entered at its first main part (`mainEntry`) */
+  main?: boolean;
+  /** a stopped page stays stopped */
+  silent?: boolean;
+}
+
 /** Where a cast puts the set: which theme it begins on, and how far in. */
 export interface CastPoint {
   themeIndex: number;
@@ -776,6 +789,10 @@ export interface PlaylistSteer {
   next(): boolean;
   back(): boolean;
   leave(): void;
+  /** a framing page's track, by its number from one, entered at its top or its first main part (round mixsec) */
+  pick?(n: number, main: boolean): void;
+  /** how many tracks the playlist has */
+  count?(): number;
   place(): PlaylistPlace | null;
   /** the track the record is, for the lock screen: its name (`null` unnamed) and its playlist's; `null` outside one */
   heard?(): { title: string | null; list: string } | null;
@@ -938,6 +955,12 @@ export function createControl({ seed = 1, preset = 'auto', minutes = null }: Con
     const raw = linkRaw('reach', location.search);
     return raw !== null && raw.trim() !== '' && Number.isFinite(Number(raw)) ? reachOf(Number(raw)) : null;
   })();
+
+  /**
+   * **How long an asked mix takes** (round mixsec, `mixsec=`, every build): seconds until the arriving track takes over
+   * in a change a hand asks for, or `null` for the style's own. The transport's (`mix.setMixSeconds`); never stored.
+   */
+  let mixSec: number | null = typeof location === 'undefined' ? null : mixSecOf(linkRaw('mixsec', location.search));
 
   const state: ControlState = {
     seed: String(seed),      // the master seed: the whole set comes from it
@@ -1301,7 +1324,8 @@ export function createControl({ seed = 1, preset = 'auto', minutes = null }: Con
    * the hand-over waits for the record's own seam line (a playlist's next
    * track, `mix.cast`'s `atSeam`).
    */
-  function goTo(entry: JournalPlace, recipe: Recipe | null, kind: Cut['kind'], startAt: number | null = null, top = false, atSeam = false): void {
+  function goTo(entry: JournalPlace, recipe: Recipe | null, kind: Cut['kind'], startAt: number | null = null, top = false,
+    { atSeam = false, own = atSeam, main = false }: PlaceAsk = {}): void {
     if (state.mix) {
       const here = entry.seed === state.seed;
       state.castTo = here ? null : entry.seed;
@@ -1311,7 +1335,7 @@ export function createControl({ seed = 1, preset = 'auto', minutes = null }: Con
       // a press (a playlist's Next or Back, a walk along the journal) lands a blend bringing this very place at once
       armCut(state.mix.cast(entry.seed, {
         spell: entry.spell, themeIndex: entry.theme, strategy: entry.strategy,
-        recipe, top, atSeam, now: kind === 'skip' || kind === 'back',
+        recipe, top, atSeam, own, main, now: kind === 'skip' || kind === 'back',
       }), kind);
       // **The birds go with it** (his question 10-20: only the die showed the wait): the spell the place is heard
       // under is the ask from here, and the ring stands its birds at it and fills their wait to the swap
@@ -1340,7 +1364,8 @@ export function createControl({ seed = 1, preset = 'auto', minutes = null }: Con
     writePlaceSpell(entry);
     writeStrategyUrl(entry.strategy);
     replan('seed');
-    if (startAt !== null && state.track) state.position = linkTimeStart(startAt, state.track.barSeconds, playable());
+    if (main && state.track) state.position = mainEntry(state.track);
+    else if (startAt !== null && state.track) state.position = linkTimeStart(startAt, state.track.barSeconds, playable());
     arrived();
     remember();
     emit();
@@ -2846,6 +2871,7 @@ export function createControl({ seed = 1, preset = 'auto', minutes = null }: Con
       if (sourceMix) mine.setSourceMix(sourceMix);
       // a playlist's clock, before its first theme is laid
       mine.setListClock(listBpm);
+      mine.setMixSeconds(mixSec);
       pending = mine;
       // Where the set was left goes into the start itself rather than into a
       // seek taken after it. A seek is a move inside one theme: it drops the
@@ -3322,6 +3348,30 @@ export function createControl({ seed = 1, preset = 'auto', minutes = null }: Con
       } else replan('spell');
       emit();
     },
+    /** The change on its way let go and the record kept (`mix.stay`): what was coming is what comes by itself again. */
+    stayHere(): void {
+      if (!state.mix) return;
+      state.mix.stay();
+      state.castTo = null;
+      state.castToTheme = null;
+      state.previewIndex = null;
+      state.strategyTo = null;
+      state.cut = null;
+      pendingPlace = null;
+      placeSpellAsked = undefined;
+      replan(null);
+      remember();
+      emit();
+    },
+    /** The length of a mix a hand asks for, in seconds (`mixsec`), from the next ask on; `null` is the style's own. */
+    setMixSec(s: number | null): void {
+      const next = mixSecOf(s);
+      if (next === mixSec) return;
+      mixSec = next;
+      state.mix?.setMixSeconds(next);
+      emit();
+    },
+    get mixSec(): number | null { return mixSec; },
     /** the reach asked of the plan, or `null` for the style's own */
     get reach(): number | null {
       return reachAsked;
@@ -3557,8 +3607,12 @@ export function createControl({ seed = 1, preset = 'auto', minutes = null }: Con
      * page, stopped, as that link would be. False: not a link the page plays.
      * `atSeam`: the playlist's own next track, which waits for the record's
      * own seam line (chillstep-ends, 10-29), where a press mixes in at once.
+     * `own`: the playlist's ask and not a hand's, so a stated mix length
+     * (`mixsec`) is not read. `main`: it enters at its first main part and not
+     * at its top. `silent`: on a stopped page it becomes the track Play will
+     * start, and nothing sounds (a framing page's ask, both: round mixsec).
      */
-    playPlace(link: string, kind: Cut['kind'] = 'cast', atSeam = false): boolean {
+    playPlace(link: string, kind: Cut['kind'] = 'cast', ask: PlaceAsk = {}): boolean {
       const search = `?${String(link).replace(/^\?/, '')}`;
       let L: ReturnType<typeof linkHere>;
       try { L = linkHere(search, { pageDefault: PAGE_DEFAULT }); } catch (e) { return false; }
@@ -3566,7 +3620,7 @@ export function createControl({ seed = 1, preset = 'auto', minutes = null }: Con
       const here = linkHere(location.search, { pageDefault: PAGE_DEFAULT });
       if ((L.recipe ?? null) !== (here.recipe ?? null) || L.accompaniment !== here.accompaniment || L.development !== here.development) {
         const q = new URLSearchParams(search);
-        for (const name of ['view', 'look', 'back', 'ink', 'out', 'latency', 'stress']) { const v = linkRaw(name, location.search); if (v !== null && !q.has(name)) q.set(name, v); }
+        for (const name of ['view', 'look', 'back', 'keys', 'ink', 'out', 'latency', 'mixsec', 'stress']) { const v = linkRaw(name, location.search); if (v !== null && !q.has(name)) q.set(name, v); }
         store();
         location.assign(`${location.pathname}?${q.toString()}${location.hash}`);
         return true;
@@ -3577,12 +3631,14 @@ export function createControl({ seed = 1, preset = 'auto', minutes = null }: Con
       const place: JournalPlace = { seed: L.seed, theme: L.theme, strategy: L.strategy, spell: cast.spell,
         ...(cast.track ? { recipe: cast.track.id } : {}), accompaniment: here.accompaniment, development: here.development };
       const wasStopped = !state.mix && !state.starting;
+      // a start under way is for the track that was: it begins again on this one
+      const wasStarting = !state.mix && state.starting;
       // the dice's wait is for a new seed: a track on the seed that plays moves only the birds (and the theme),
       // so it waits as a pull does, the ring drawing nothing of its own (his word 10-20)
       const cut: Cut['kind'] = kind === 'cast' && L.seed === state.seed ? 'spell' : kind;
       // a playlist's track is a track: from its top, even on the theme that plays (his report 10-27)
-      goTo(place, cast.track ?? null, cut, wasStopped ? L.t : null, true, atSeam);
-      if (wasStopped) start();
+      goTo(place, cast.track ?? null, cut, wasStopped ? L.t : null, true, ask);
+      if (wasStarting || (wasStopped && !ask.silent)) start();
       return true;
     },
     /**
@@ -3631,6 +3687,13 @@ export function createControl({ seed = 1, preset = 'auto', minutes = null }: Con
       state.coming = want;
       replan(null);
       emit();
+    },
+    /** **A track of the playing playlist, by its number from one** (a framing page's `track`): nothing outside a playlist or past its ends. */
+    pickTrack(n: number, main = false): void { steer?.pick?.(n, main); },
+    /** The playlist the page plays in: its place, from one, and how many tracks it has; `null` outside one. */
+    get listPlace(): { index: number; count: number } | null {
+      const p = steer?.place() ?? null, count = steer?.count?.() ?? 0;
+      return p && count ? { index: p.index + 1, count } : null;
     },
     /** Hand the transport a playlist's steer, or take it back (`null`). */
     steer(s: PlaylistSteer | null): void { steer = s; },

@@ -348,15 +348,11 @@ export const BY_PLACE: ReadonlyArray<{ id: string; since: string; for: string }>
   { id: 'airTop', since: '2026-11-02', for: 'an air bed above the hats that comes and goes on the form, ducked on the kick' },
   { id: 'airRise', since: '2026-11-02', for: 'air above 9 kHz held over a break\'s last bars, cut dead on the downbeat' },
   { id: 'airArc', since: '2026-11-02', for: 'arcs of resonant noise for a beatless stretch' },
-  // snare-real (11-05): the broken kit's snare, swapped in by rule (`BROKEN_KIT_SOUNDS`), and the private tier's
-  // candidates for it (`snare=`), so no list draws them and no seed moves
+  // snare-real (11-05): the broken kit's snare, swapped in by rule (`BROKEN_KIT_SOUNDS`), so no list draws it and no seed moves
   // breaks-merge-check (11-09): the bright piano's pluck, swapped in by rule where the kit is in front (`KIT_IN_FRONT_SOUNDS`)
   { id: 'brightPianoBreak', since: '2026-11-09', for: 'the bright piano as a pluck where the kit is in front: no aftersound, its strike as it was before round piano-pool' },
   { id: 'snareBreak', since: '2026-11-05', for: 'the broken kit\'s snare, fitted to the big beat benchmark: a head ringing at 274 Hz, wires as loud as it and bright from the stick, a short room' },
-  { id: 'snareBreakA', since: '2026-11-05', for: 'the break snare\'s first revision, beside its refit to the big beat benchmark' },
-  { id: 'snareBreakSquash', since: '2026-11-05', for: 'the refit break snare squashed harder, its wires held longer: the snare as it sits in the benchmark\'s drops' },
-  { id: 'snareBreakLow', since: '2026-11-05', for: 'the refit break snare tuned low with a longer body: where the catalog\'s source 12 c pulls' },
-  // bigbeat-sound (11-05): the broken kit's kick and hats fitted to the big beat benchmark, on the private switch only
+  // bigbeat-sound (11-05): the broken kit's kick and hats fitted to the big beat benchmark
   { id: 'subBreak', since: '2026-11-06', for: 'the bass under a sampled break: a sine and a quiet octave struck each note and held lower, clean and mono' },
   { id: 'kickBreak', since: '2026-11-05', for: 'a kick off a sampled break: a long fall from about 200 Hz to 58, a driven body and a click' },
   { id: 'kickBreakRoot', since: '2026-11-10', for: 'a sampled break\'s kick as Root voices it past the house: one kick whose body moves with Root, a still sub under the punch, then a long squashed fall onto 55 Hz' },

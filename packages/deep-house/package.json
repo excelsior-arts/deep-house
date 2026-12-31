@@ -1,15 +1,15 @@
 {
   "name": "@deep-house/app",
-  "version": "2.6.2",
+  "version": "2.6.3",
   "description": "Deep House — the composer and the page: the dice, the corpus, the style, the sound stage, the set and the ring.",
   "private": true,
   "type": "module",
   "license": "SEE LICENSE IN ../../LICENSE",
   "dependencies": {
     "@deep-house/engine": "1.0.0",
-    "@sentry/browser": "^11.0.0",
-    "react": "19.3.0",
-    "react-dom": "19.3.0"
+    "@sentry/browser": "^11.28.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   },
   "scripts": {
     "dev": "VITE_PRIVATE_TOOLS=1 vite",

@@ -3,14 +3,10 @@
 // the bass (notes a bar, its pitches, its voice), the held and struck layers that sound, and the rim's marks.
 //
 //   node tools/bigbeat-read.ts --links "<link>;<link>" [--bars a-z]
-// Since pass 2 the form is the place's own (`track.bigBeat` says what was drawn); `rig=2` is the one switch left.
+// Since pass 2 the form is the place's own (`track.bigBeat` says what was drawn).
 import { planOf, coordinateOf } from './like/features.ts';
 import { barFigures } from './rhythm-count.ts';
 import { marksOf } from '../src/ring-subsections.ts';
-import { readBypass, applyBypass } from '../src/set-plan.ts';
-
-// the private tier's switches read here as a preview build reads them (`beat=`, `rig=`)
-(globalThis as Record<string, unknown>).__PRIVATE_TOOLS__ = true;
 
 const arg = (k: string, d: string | null = null) => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? d : process.argv[i + 1]; };
 const quiet = <T,>(f: () => T): T => { const k = [console.log, console.info, console.warn]; console.log = console.info = console.warn = () => {}; try { return f(); } finally { [console.log, console.info, console.warn] = k; } };
@@ -19,10 +15,7 @@ const name = (m: number) => `${NAMES[((m % 12) + 12) % 12]}${Math.floor(m / 12) 
 type Ev = { t: number; layer?: string; voice: string; role?: string; p?: Record<string, unknown>; by?: string };
 
 for (const link of (arg('links') ?? '').split(';').map((s) => s.trim()).filter(Boolean)) {
-  const { track: planned, program: planned0 } = quiet(() => planOf(coordinateOf(link)));
-  const bypass = readBypass(link);
-  const track = bypass ? quiet(() => applyBypass(planned, bypass)) : planned;
-  const program = bypass ? { ...planned0, events: track.events } : planned0;
+  const { track, program } = quiet(() => planOf(coordinateOf(link)));
   const bs = program.barSeconds as number, bars = track.bars as number;
   const events = program.events as Ev[];
   const fig = barFigures({ bars, barSeconds: bs, events } as never);

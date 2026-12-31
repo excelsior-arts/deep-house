@@ -6,13 +6,16 @@
 // nothing here is private and the commands are the ones a hand on the ring has, plus a level; a kind not known here is
 // left alone:
 //   `play`, `pause`, `next`   what the ring's own keys do (`WidgetRing`, ring.ts: the same calls, no second road)
+//   `track { value, from }`   the playlist's track of that number, from one: mixed in while the set sounds (`mixsec`), and
+//                             while it does not, the track Play will start; `from: 'main'` enters at its first main part
 //   `volume { value }`        the level the page leaves at, 0 to 1, eased so it never clicks (`control.setLevel`)
 //
 // Out, to the window that frames this page, for any origin:
 //   `ready { version, protocol }`   once it can take commands
-//   `state { playing, line, link }` on every change: whether it sounds, the line under the ring as the page words
-//                                   it (a playlist's name and "2 of 5"), or null where none is drawn, and the page's
-//                                   own link to the track that plays, for the host to offer in a new tab
+//   `state { playing, line, link, index, count }` on every change: whether it sounds, the line under the ring as the
+//                                   page words it (a playlist's name and "2 of 5"), or null where none is drawn, the
+//                                   page's own link to the track that plays, for the host to offer in a new tab, and the
+//                                   line's two numbers (the place from one, the tracks), null outside a playlist
 //   `pressed`                       a hand pressed anything in the frame (the host may take its keyboard back)
 //   `blocked`                       `play` was asked and the browser would not start sound without a press inside the
 //                                   frame; the start is let go, so the ring shows Play, and a press on it starts
@@ -104,15 +107,19 @@ export function startWidgetHost(control: Control, ring: WidgetRing): void {
   let saidPlaying: boolean | null = null;
   let saidLine: string | null | undefined;
   let saidLink: string | null | undefined;
+  let saidPlace: string | null = null;
   const sayState = (r: Readout | null = control.readout()) => {
     const playing = !!r && r.playing && !r.starting;
     const line = lineNow();
     const link = linkNow();
-    if (playing === saidPlaying && line === saidLine && link === saidLink) return;
+    const place = control.listPlace;
+    const placeKey = place ? `${place.index}/${place.count}` : '';
+    if (playing === saidPlaying && line === saidLine && link === saidLink && placeKey === saidPlace) return;
     saidPlaying = playing;
     saidLine = line;
     saidLink = link;
-    post('state', { playing, line, link });
+    saidPlace = placeKey;
+    post('state', { playing, line, link, index: place?.index ?? null, count: place?.count ?? null });
   };
 
   // ---- a play the host asked for -------------------------------------------------------------------------------
@@ -159,6 +166,7 @@ export function startWidgetHost(control: Control, ring: WidgetRing): void {
       case 'play': askPlay(); break;
       case 'pause': if (asked) { clearTimeout(asked.timer); asked = null; } if (ring.sounding()) ring.toggle(); break;
       case 'next': ring.next(); break;
+      case 'track': if (typeof d.value === 'number') control.pickTrack(d.value, d.from === 'main'); break;
       case 'volume': { const v = Number(d.value); if (Number.isFinite(v)) control.setLevel(v); break; }
       default: break;   // a kind this page does not know: a newer host's, left alone
     }

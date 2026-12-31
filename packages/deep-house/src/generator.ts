@@ -104,7 +104,7 @@ import { acidLine } from './acid-line.ts';
 import { drawnBass, playedBass, subLine, SUB_LINES } from './bass-lines.ts';
 import { bigBeatForm, bigBeatFits } from './big-beat.ts';
 import { breakKit } from './break-kit.ts';
-import { drawOwnVoices, ownVoicesAsked, ownVoicesPass, ownFrontKept, keepingOwnFront, heldLedKeeps } from './place-voices.ts';
+import { drawOwnVoices, ownVoicesPass, ownFrontKept, keepingOwnFront, heldLedKeeps } from './place-voices.ts';
 import { planTopLanes, isLaneIdea, type TopLanesPlan } from './top-lanes.ts';
 import { planTopVoices, type TopVoicesPlan } from './top-voices.ts';
 import { momentsOf, type Moment, type MomentsInput } from './moments.ts';
@@ -1463,9 +1463,8 @@ function composeThemeOnce({ style, seed = 1, minutes = 2, preset = 'auto', bpm: 
   // **The place's own voices** (round bigbeat-grit-voices, `src/place-voices.ts`, `recipes/arrangement/place-voices.json`):
   // where the nearest place's lane-sound entry names a row, the held and the struck lane take the scene, family and letter
   // the birds draw from it, in the place of the lane's sound above and pinned as it is; off a stream of its own, after
-  // every die above. The bass and the seam gesture are the plan's last pass (`ownVoicesPass`, below). Under the
-  // private `voices=house` (the way back) nothing reads.
-  const OWN = placesOn && laneSound?.voices && ownVoicesAsked() ? drawOwnVoices(laneSound.voices, bias.spell, seed, PLAYED) : null;
+  // every die above. The bass and the seam gesture are the plan's last pass (`ownVoicesPass`, below).
+  const OWN = placesOn && laneSound?.voices ? drawOwnVoices(laneSound.voices, bias.spell, seed, PLAYED) : null;
   if (OWN) for (const lane of ['pad', 'stab'] as const) {
     const v = OWN.lanes[lane]?.v;
     if (!v) continue;

@@ -14,7 +14,7 @@
 //
 //   node tools/voice-tops.ts --site <private build> --port 7798            measure, print the table
 //   node tools/voice-tops.ts --site <private build> --port 7798 --write    ...and write `topHz` on the rows
-//   node tools/voice-tops.ts --site <dir> --port 7798 --only-also --also strings,brightPianoBreak --link '<link>&voices=house'
+//   node tools/voice-tops.ts --site <dir> --port 7798 --only-also --also strings,brightPianoBreak --link '<link>'
 //                                         other voices (a house voice by its timbre), for a report; never written
 //
 // The page is the link's (default: a Breaks theme with the place's voices), so the room is a place's own. Each voice
