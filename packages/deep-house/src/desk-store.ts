@@ -98,6 +98,13 @@ function bin(): Bin | null {
 
 // the desk as last written or read, for the ring to draw from without parsing the store each frame
 let now: KeptDesk | null | undefined;
+/**
+ * **The instrument moves here are a link's** (`?modifiers=`, `modifiers.ts`; the owner, 12-30: they *"will be active only
+ * within current browser page, because it's part of deep link, but not really overriding the existing modifiers"*): this
+ * page plays them and marks them, and every write leaves the store's own instrument moves as the store has them. The rest
+ * of the desk is the listener's and is kept as ever.
+ */
+let borrowed = false;
 let serial = 0;
 const listeners = new Set<(tab: boolean) => void>();
 
@@ -110,6 +117,8 @@ const listeners = new Set<(tab: boolean) => void>();
 if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
   window.addEventListener('storage', (e: StorageEvent) => {
     if ((e.key !== DESK_KEY && e.key !== null) || (e.key !== null && e.newValue !== null)) return;
+    // nothing kept is left to stand under a link's moves: from here this page's are kept like any
+    borrowed = false;
     if (!now) return;
     now = null;
     serial++;
@@ -134,6 +143,15 @@ export function watchDesk(fn: (tab: boolean) => void): () => void {
   return () => { listeners.delete(fn); };
 }
 
+/** **A link's instrument moves on this page's desk, and on nothing kept** (`borrowed`): the desk reads as kept with them in place of its own. */
+export function borrowDevice(device: KeptDesk['device']): void {
+  const was = keptDesk() ?? cleanDesk();
+  borrowed = true;
+  now = { ...was, device, aside: { ...was.aside, device: {} } };
+  serial++;
+  for (const fn of listeners) fn(false);
+}
+
 /** Keep the desk as it stands (a clean desk takes the key away). Written at once: a crash a moment later loses nothing. */
 export function writeDesk(d: KeptDesk): void {
   const sets = deskSets(d);
@@ -147,6 +165,9 @@ export function writeDesk(d: KeptDesk): void {
     // a later page's desk is not written over
     const raw = b.getItem(DESK_KEY);
     if (raw) { try { const t = JSON.parse(raw) as { schema?: unknown }; if (typeof t.schema === 'number' && t.schema > DESK_SCHEMA) return; } catch (e) { /* spoiled: written over */ } }
-    if (sets) b.setItem(DESK_KEY, text); else b.removeItem(DESK_KEY);
+    // under a link's moves the store's own stay as they stand there now, another tab's last write included
+    const own = borrowed ? readDesk(raw) : null;
+    const keep = borrowed ? { ...d, device: own?.device ?? {}, aside: { ...d.aside, device: own?.aside.device ?? {} } } : d;
+    if (deskSets(keep)) b.setItem(DESK_KEY, borrowed ? JSON.stringify(keep) : text); else b.removeItem(DESK_KEY);
   } catch (e) { /* this browser keeps nothing: the page plays on, clean after a reload */ }
 }

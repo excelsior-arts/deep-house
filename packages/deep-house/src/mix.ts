@@ -1664,12 +1664,13 @@ export function createMix(ctx: AudioContext, opts: Partial<MixOptions> = {}) {
    * so what the face is told at the drop is what the seam does, and a landing
    * that takes longer than its line is the one case the numbers move.
    */
-  function foresee(arriving: SetTrack, unit: number, cut: boolean, kind: MixWait['kind'], floor: LineFloor | null = null, seconds: HandSeam | undefined = o.handSeam): { at: number; swapAt: number; end: number; heardAt: number } {
+  function foresee(arriving: SetTrack, unit: number, cut: boolean, kind: MixWait['kind'], floor: LineFloor | null = null, seconds: HandSeam | undefined = o.handSeam, alone = false): { at: number; swapAt: number; end: number; heardAt: number } {
     const now = ctx.currentTime;
     // A pull inside a hand-over joins it (`joinBlend`, `keepRide`), and so
     // does a cast (round MIX-X5): the swap and the end are the hand-over's
-    // own, unchanged.
-    if ((kind === 'spell' || kind === 'cast') && wait && wait.laid && incoming && (blending() || ridingAhead())) {
+    // own, unchanged. A cast that is there sooner by its own length does not
+    // (`sooner`, which asks this with `alone`: the ask as its own hand-over).
+    if (!alone && (kind === 'spell' || kind === 'cast') && wait && wait.laid && incoming && (blending() || ridingAhead()) && !sooner(arriving, unit, kind, floor, seconds)) {
       return { at: transition ? transition.at : now, swapAt: wait.swapAt, end: transition ? transition.end : wait.swapAt, heardAt: wait.heardAt };
     }
     if (cut) {
@@ -1710,6 +1711,22 @@ export function createMix(ctx: AudioContext, opts: Partial<MixOptions> = {}) {
     // ridden all the way, the tempo is heard at the swap, where the readout turns over; otherwise at the end of the glide after the blend
     const heard = r.ride > 0 && r.glide === 0 ? swapAt : end + glideSeconds(spb, target, over);
     return { at, swapAt, end, heardAt: Math.max(swapAt, heard) };
+  }
+
+  /**
+   * **An ask that is there sooner than the hand-over on its way** (round track-mixsec; the owner, 12-30: *"we can still
+   * configure the mixing time for each particular track that we want to switch"*). A second ask before the swap joins the
+   * hand-over it finds, at that one's length, which was the same length for every ask while the page had one. With a
+   * length an ask, a track asked in two seconds waited out the ten of the one asked before it, or the fourteen and more
+   * of the playlist's own. So where a cast's length is stated and it would take over by itself at least a second before
+   * the hand-over on its way does, it is not joined: `move` lets the arriving theme go and lays the ask from the record.
+   * One that would be later joins, and is there sooner than it asked. The place already arriving is joined whatever the
+   * length: what is asked is on its way, and letting it go would start it over.
+   */
+  function sooner(arriving: SetTrack, unit: number, kind: MixWait['kind'], floor: LineFloor | null, seconds: HandSeam | undefined): boolean {
+    if (kind !== 'cast' || !seconds?.stated || !transition || !incoming || ctx.currentTime >= transition.swapAt) return false;
+    if (samePlace(placeOf(arriving), placeOf(incoming.track))) return false;
+    return foresee(arriving, unit, false, kind, floor, seconds, true).swapAt < transition.swapAt - 1;
   }
 
   /** The plan's number: the one before, unless the instants moved by more than a tenth of a second. */
@@ -2040,7 +2057,15 @@ export function createMix(ctx: AudioContext, opts: Partial<MixOptions> = {}) {
       // to the blend's own swap, many seconds on. A ride not yet blended is
       // dropped and laid again from here, as an armed hand-over is.
       if (landNow && blending() && samePlace(dest, placeOf(incoming!.track))) interruptSeam(true, true);
-      if ((kind === 'spell' || kind === 'cast') && ridingAhead() && !landNow) {
+      // **An ask that is there sooner by its own length is not joined** (`sooner`): inside the blend, the theme that was
+      // arriving goes in a short fade and the record's level comes back over the same, as when a change is let go
+      // (`stay`); a ride not yet blended is dropped below, as ever.
+      const ahead = sooner(arriving, unit, asked, floor, seconds);
+      if (ahead && blending()) {
+        note('seam', 'an ask with a shorter mix was not joined to the hand-over on its way', { swapWasIn: +(transition!.swapAt - ctx.currentTime).toFixed(2), asked: seconds!.swapSeconds });
+        dropSeam(0.3, false);
+      }
+      if ((kind === 'spell' || kind === 'cast') && ridingAhead() && !landNow && !ahead) {
         const kept = keepRide(dest, arriving);
         if (kept) return kept;
       }
@@ -3088,12 +3113,16 @@ export function createMix(ctx: AudioContext, opts: Partial<MixOptions> = {}) {
     // `main` brings the theme in at its first main part (`mainEntry`) and not
     // at its top: a framing page's ask (round mixsec), and nobody else's.
     //
+    // `seconds` is how long this one change takes, where the ask itself said
+    // (a framing page's message): over the length a hand has stated for them
+    // all, and like it read once, here.
+    //
     // `now` is a press (a playlist's Next or Back, a journal walk): asked
     // inside a blend that is bringing this very place, it lands that blend at
     // once rather than joining it (his word 11-03, `move`'s `landNow`).
-    cast(seed: string | number, { spell, themeIndex = 0, strategy, recipe = o.recipe, top = false, atSeam = false, own = atSeam, main = false, now = false }: {
+    cast(seed: string | number, { spell, themeIndex = 0, strategy, recipe = o.recipe, top = false, atSeam = false, own = atSeam, main = false, seconds = null, now = false }: {
       spell?: Partial<Spell> | null; themeIndex?: number; strategy?: string | Strategy | null; recipe?: Recipe | null; top?: boolean; atSeam?: boolean; own?: boolean; main?: boolean;
-      now?: boolean;
+      seconds?: number | null; now?: boolean;
     } = {}): Promise<TransportPoint | null> {
       if (!running || !current) return Promise.resolve(null);
       const floor: LineFloor | null = atSeam && current !== spentDeck ? { deck: current, at: seamOfRecord().at } : null;
@@ -3124,7 +3153,7 @@ export function createMix(ctx: AudioContext, opts: Partial<MixOptions> = {}) {
       return move(() => wish(place), 'cast', 1, 'cast', (arriving) => note('cast', 'a cast was asked for', {
         from, to: next, theme: i + 1, bpm: arriving.bpm, key: arriving.key.name, room: arriving.presetLabel,
         ...(floor ? { atSeam: +floor.at.toFixed(2) } : {}),
-      }), floor, now, own ? o.handSeam : handNow());
+      }), floor, now, own ? o.handSeam : seconds != null ? handSeamAt(o.handSeam, seconds) : handNow());
     },
     /**
      * The spell the set is cast under, changed while it plays.

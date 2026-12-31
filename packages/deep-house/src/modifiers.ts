@@ -10,17 +10,23 @@
 // (`ratios[2]` is `ratios.2`), so the address carries no escaped brackets. The numbers are clamped to each line's own
 // range when the desk puts them on, as a hand's move is; an entry that does not read is left out.
 //
-// The address is the source when it names any: at the open, its moves replace the instrument moves the browser kept
-// (`adoptAddressModifiers`), and the desk writes the address again on every move and on RESET
-// (`machine/desk.ts`), so the address always says what the instruments play.
+// The address is the source when it names any: the page that opens on it plays its moves (`adoptAddressModifiers`), and
+// the desk writes the address again on every move and on RESET (`machine/desk.ts`), so the address always says what the
+// instruments play. Whose they are is the listener's history (the owner, 12-30): a browser with no instrument move of its
+// own keeps the link's as its own; one that has some plays the link's on this page alone, and keeps its own.
 
 import { linkQuery, linkRaw } from './link-table.ts';
-import { keptDesk, cleanDesk, writeDesk } from './desk-store.ts';
+import { keptDesk, cleanDesk, writeDesk, borrowDevice } from './desk-store.ts';
+import type { KeptDesk } from './desk-store.ts';
+import { note, report, addressFlood } from './ledger.ts';
 
 export type Moves = Record<string, Record<string, number>>;
 
 const VOICE = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
 const PATH = /^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)*$/;
+
+/** A name every object already has (`constructor`): never a voice or a line, and written through it would reach the page's own `Object`. */
+const inherited = (key: string) => key.split('.').some((k) => k in Object.prototype);
 
 /** A line's path as the address writes it: `ratios[2]` → `ratios.2`. */
 const pathOut = (path: string) => path.replace(/\[(\d+)\]/g, '.$1');
@@ -56,7 +62,7 @@ export function decodeModifiers(raw: string | null | undefined): Moves {
     const voice = key.slice(0, dot);
     const path = key.slice(dot + 1);
     const x = Number(value);
-    if (!VOICE.test(voice) || !PATH.test(path) || !Number.isFinite(x)) continue;
+    if (!VOICE.test(voice) || !PATH.test(path) || inherited(key) || !Number.isFinite(x)) continue;
     (moves[voice] ??= {})[pathIn(path)] = x;
   }
   return moves;
@@ -69,17 +75,37 @@ export function addressModifiers(search?: string | null): Moves | null {
   return decodeModifiers(raw);
 }
 
+/** A kept desk's instrument moves, the ones a room before refused among them: what the address says of it. */
+export function movesOf(d: Pick<KeptDesk, 'device' | 'aside'> | null): Moves {
+  const all: Moves = {};
+  if (d) for (const from of [d.aside.device, d.device]) for (const [v, lines] of Object.entries(from)) all[v] = { ...(all[v] ?? {}), ...lines };
+  return all;
+}
+
+/** Whose the address's moves are on this page: `none` it names none, `own` the ones kept here, `kept` a link's, kept as this browser's first, `page` a link's, this page's alone. */
+export type Adopted = 'none' | 'own' | 'kept' | 'page';
+
 /**
- * **At the open**: an address naming moves puts them in the kept desk in place of the instrument moves kept before
- * (the rest of the desk — strips, bands, the stage — is left as it was), so the desk's own restore plays them.
- * Whether it did.
+ * **At the open**, before anything reads the kept desk: an address naming moves plays them, in place of the instrument
+ * moves kept here (the rest of the desk — strips, bands, the stage — is left as it was).
+ *
+ * The page writes its own moves on its own address, so an address saying what is kept is the listener's own page opened
+ * again, and nothing changes. Else it is a link's (the owner, 12-30): *"if the same URL is open for the user that didn't
+ * have any custom modifiers ever, it's like a blank spot, then we apply these modifiers and store them"*; and where some
+ * are kept, the link's *"will be active only within current browser page"* (`borrowDevice`): what is moved on it after
+ * goes on the address and is not kept, and the listener's own are there again on the next page without the link's.
  */
-export function adoptAddressModifiers(search?: string | null): boolean {
+export function adoptAddressModifiers(search?: string | null): Adopted {
   const moves = addressModifiers(search);
-  if (!moves) return false;
+  // a value nothing reads from is no ask: the kept moves stand
+  if (!moves || !Object.keys(moves).length) return 'none';
   const was = keptDesk() ?? cleanDesk();
-  writeDesk({ ...was, device: moves, aside: { ...was.aside, device: {} } });
-  return true;
+  const own = encodeModifiers(movesOf(was));
+  if (own === encodeModifiers(moves)) return 'own';
+  if (!own) { writeDesk({ ...was, device: moves }); return 'kept'; }
+  borrowDevice(moves);
+  note('desk', 'the link\'s instrument moves are this page\'s alone; the ones kept in this browser stay as they were');
+  return 'page';
 }
 
 /** The search string (no `?`) with `modifiers` set to these moves, or taken off where there are none. */
@@ -99,5 +125,27 @@ export function writeAddressModifiers(moves: Moves): void {
     const next = withModifiers(now, moves);
     if (next === now) return;
     history.replaceState(history.state, '', `${location.pathname}${next ? `?${next}` : ''}${location.hash}`);
-  } catch (e) { /* a page with no history to write on */ }
+  } catch (e) { /* a page with no history to write on */ report('address', 'the address could not be written', e, {}, addressFlood); }
+}
+
+/** How long the hand rests before its moves are written (ms): Safari refuses the address past 100 writes in a short while, and a drag is hundreds. */
+const REST_MS = 300;
+let waiting: { timer: number; moves: () => Moves } | null = null;
+
+/** Write what is still waiting, at once. */
+export function flushAddressModifiers(): void {
+  if (!waiting) return;
+  const { timer, moves } = waiting;
+  waiting = null;
+  clearTimeout(timer);
+  writeAddressModifiers(moves());
+}
+
+/** Write the moves once the hand rests; a page left before then writes them as it goes, so a reload reads the last of them. */
+export function restAddressModifiers(moves: () => Moves): void {
+  // the desk moved where there is no page (a check's): no address to write
+  if (typeof window === 'undefined') return;
+  if (waiting) clearTimeout(waiting.timer);
+  else window.addEventListener('pagehide', flushAddressModifiers, { once: true });
+  waiting = { timer: window.setTimeout(flushAddressModifiers, REST_MS), moves };
 }

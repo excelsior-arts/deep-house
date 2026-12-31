@@ -772,6 +772,8 @@ export interface PlaceAsk {
   main?: boolean;
   /** a stopped page stays stopped */
   silent?: boolean;
+  /** how long this one change takes, in seconds (`mixSecOf`), over the page's `mixsec`; `null`: as the page has it */
+  mixsec?: number | null;
 }
 
 /** Where a cast puts the set: which theme it begins on, and how far in. */
@@ -786,11 +788,11 @@ export interface CastPoint {
  * is what the store keeps.
  */
 export interface PlaylistSteer {
-  next(): boolean;
+  next(mixsec?: number | null): boolean;
   back(): boolean;
   leave(): void;
-  /** a framing page's track, by its number from one, entered at its top or its first main part (round mixsec) */
-  pick?(n: number, main: boolean): void;
+  /** a framing page's track, by its number from one, entered at its top or its first main part (round mixsec), over `mixsec` seconds where it said */
+  pick?(n: number, main: boolean, mixsec: number | null): void;
   /** how many tracks the playlist has */
   count?(): number;
   place(): PlaylistPlace | null;
@@ -1325,7 +1327,7 @@ export function createControl({ seed = 1, preset = 'auto', minutes = null }: Con
    * track, `mix.cast`'s `atSeam`).
    */
   function goTo(entry: JournalPlace, recipe: Recipe | null, kind: Cut['kind'], startAt: number | null = null, top = false,
-    { atSeam = false, own = atSeam, main = false }: PlaceAsk = {}): void {
+    { atSeam = false, own = atSeam, main = false, mixsec = null }: PlaceAsk = {}): void {
     if (state.mix) {
       const here = entry.seed === state.seed;
       state.castTo = here ? null : entry.seed;
@@ -1335,7 +1337,7 @@ export function createControl({ seed = 1, preset = 'auto', minutes = null }: Con
       // a press (a playlist's Next or Back, a walk along the journal) lands a blend bringing this very place at once
       armCut(state.mix.cast(entry.seed, {
         spell: entry.spell, themeIndex: entry.theme, strategy: entry.strategy,
-        recipe, top, atSeam, own, main, now: kind === 'skip' || kind === 'back',
+        recipe, top, atSeam, own, main, seconds: mixsec, now: kind === 'skip' || kind === 'back',
       }), kind);
       // **The birds go with it** (his question 10-20: only the die showed the wait): the spell the place is heard
       // under is the ask from here, and the ring stands its birds at it and fills their wait to the swap
@@ -3479,9 +3481,11 @@ export function createControl({ seed = 1, preset = 'auto', minutes = null }: Con
     // Forward is a DJ cut: mix.ts starts it on the next bar and blends over
     // eight, so the theme index only turns over at the end of it. The cut is
     // remembered here so a face can say that the tap was taken.
-    skip(): number {
+    // `mixsec`: how long a playlist's step takes, where a framing page said for this one (`PlaceAsk`); a set's own next
+    // is the quick cut it is.
+    skip(mixsec: number | null = null): number {
       // **A playing playlist steps through itself** (PLAN-LIBRARY §2), on the ring and the lock screen
-      if (steer && steer.next()) return state.themeIndex + 1;
+      if (steer && steer.next(mixsec)) return state.themeIndex + 1;
       // **Forward walks the journal while there is an entry ahead**
       // (`notes/archive/2026-09-plans/cited/PLAN-BIRDS-UX.md` §3b). Past its end this is the set's next theme, which
       // is what next has always been, so a page with no journal behind it
@@ -3611,6 +3615,7 @@ export function createControl({ seed = 1, preset = 'auto', minutes = null }: Con
      * (`mixsec`) is not read. `main`: it enters at its first main part and not
      * at its top. `silent`: on a stopped page it becomes the track Play will
      * start, and nothing sounds (a framing page's ask, both: round mixsec).
+     * `mixsec`: how long this one change takes, whatever the page's is.
      */
     playPlace(link: string, kind: Cut['kind'] = 'cast', ask: PlaceAsk = {}): boolean {
       const search = `?${String(link).replace(/^\?/, '')}`;
@@ -3689,7 +3694,7 @@ export function createControl({ seed = 1, preset = 'auto', minutes = null }: Con
       emit();
     },
     /** **A track of the playing playlist, by its number from one** (a framing page's `track`): nothing outside a playlist or past its ends. */
-    pickTrack(n: number, main = false): void { steer?.pick?.(n, main); },
+    pickTrack(n: number, main = false, mixsec: number | null = null): void { steer?.pick?.(n, main, mixsec); },
     /** The playlist the page plays in: its place, from one, and how many tracks it has; `null` outside one. */
     get listPlace(): { index: number; count: number } | null {
       const p = steer?.place() ?? null, count = steer?.count?.() ?? 0;

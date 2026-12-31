@@ -6,8 +6,10 @@
 // nothing here is private and the commands are the ones a hand on the ring has, plus a level; a kind not known here is
 // left alone:
 //   `play`, `pause`, `next`   what the ring's own keys do (`WidgetRing`, ring.ts: the same calls, no second road)
-//   `track { value, from }`   the playlist's track of that number, from one: mixed in while the set sounds (`mixsec`), and
-//                             while it does not, the track Play will start; `from: 'main'` enters at its first main part
+//   `track { value, from }`   the playlist's track of that number, from one: mixed in while the set sounds, and while it
+//                             does not, the track Play will start; `from: 'main'` enters at its first main part
+//   `mixsec` on `track` and `next`  how long this one change takes, in seconds until the arriving track takes over, 1 to 30;
+//                             without it, or where it is no number, the address's `mixsec`, and without that the page's own 14
 //   `volume { value }`        the level the page leaves at, 0 to 1, eased so it never clicks (`control.setLevel`)
 //
 // Out, to the window that frames this page, for any origin:
@@ -22,6 +24,7 @@
 //   `failed { reason }`             the page cannot play at all
 
 import type { Control, Readout } from './control.ts';
+import { mixSecOf } from './performance.ts';
 import { cleanLink } from './share-link.ts';
 
 /** The ring's own answers to its keys (ring.ts), so a message is the press it names and nothing else. */
@@ -30,8 +33,8 @@ export interface WidgetRing {
   sounding(): boolean;
   /** the key at twelve, pressed: Play where it shows Play, Pause where it shows Pause */
   toggle(): void;
-  /** the Next key, pressed */
-  next(): void;
+  /** the Next key, pressed; `mixsec` is how long this one change takes (`null`: as the page has it) */
+  next(mixsec: number | null): void;
 }
 
 /** The protocol's number: a message without it, or with another, is not this page's. */
@@ -158,6 +161,8 @@ export function startWidgetHost(control: Control, ring: WidgetRing): void {
     }, BLOCKED_MS);
   }
 
+  /** the length a message states for its own change: a number, clamped as the address's is; anything else states none */
+  const lengthOf = (d: Said): number | null => (typeof d.mixsec === 'number' ? mixSecOf(d.mixsec) : null);
   window.addEventListener('message', (e: MessageEvent) => {
     if (e.source !== window.parent) return;
     const d = e.data as Said | null;
@@ -165,8 +170,8 @@ export function startWidgetHost(control: Control, ring: WidgetRing): void {
     switch (d.kind) {
       case 'play': askPlay(); break;
       case 'pause': if (asked) { clearTimeout(asked.timer); asked = null; } if (ring.sounding()) ring.toggle(); break;
-      case 'next': ring.next(); break;
-      case 'track': if (typeof d.value === 'number') control.pickTrack(d.value, d.from === 'main'); break;
+      case 'next': ring.next(lengthOf(d)); break;
+      case 'track': if (typeof d.value === 'number') control.pickTrack(d.value, d.from === 'main', lengthOf(d)); break;
       case 'volume': { const v = Number(d.value); if (Number.isFinite(v)) control.setLevel(v); break; }
       default: break;   // a kind this page does not know: a newer host's, left alone
     }

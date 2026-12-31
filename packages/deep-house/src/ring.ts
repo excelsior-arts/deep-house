@@ -1603,8 +1603,9 @@ const SECTION: Record<string, { short: string; dash: string | null; op: number }
 // a playlist link is read, saved and taken off the address before the transport reads it (PLAN-LIBRARY §3)
 // (the TV's page is told its place by the phone's, and takes no link of its own: tv-view.ts)
 const listRefused = TV_VIEW ? null : openListLink();
-// `?modifiers=`: the address's instrument moves go in the kept desk before anything reads it (`modifiers.ts`)
-if (!TV_VIEW) adoptAddressModifiers();
+// `?modifiers=`: the address's instrument moves are on the desk before anything reads it (`modifiers.ts`); a framed
+// widget plays no kept desk, so it takes none and keeps none
+if (!TV_VIEW && !WIDGET_VIEW) adoptAddressModifiers();
 const control = createControl();
 placeAskOf = () => control.placeAsk();
 if (listRefused) control.linkProblems.push(listRefused);
@@ -7738,7 +7739,8 @@ function pressAction(id: string) {
   runAction(id);
 }
 
-function runAction(id: string) {
+/** `mixsec`: how long this one Next takes, where the page that frames a widget said (`widget-host.ts`); a hand's never does. */
+function runAction(id: string, mixsec: number | null = null) {
   // **No guard** (step 1c, Eugene 09-19: *"no cut guard on next/previous/dice
   // or the lock screen"*). A press during a blend used to be swallowed here,
   // because the transport counted from the theme that was playing and a second
@@ -7749,7 +7751,7 @@ function runAction(id: string) {
   // one, and it restarts where the new press put it.
   pulseAction(id);
   if (id === 'play') { control.toggle(); nudge(0.35); }
-  else if (id === 'skip') { askCut(id); control.skip(); nudge(0.5); }
+  else if (id === 'skip') { askCut(id); control.skip(mixsec); nudge(0.5); }
   else if (id === 'back') { askCut(id); control.back(); nudge(0.3); }
   else if (id === 'cast') { askCut(id); newMix(); }
 }
@@ -9886,7 +9888,7 @@ startCast('open', null);
 requestAnimationFrame(frame);
 // **The widget's messages** (round widget, widget-host.ts): the framing page's play, pause and next are the ring's own
 // two keys pressed, and nothing else
-if (WIDGET_VIEW) startWidgetHost(control, { sounding: () => sounding(last), toggle: () => runAction('play'), next: () => runAction('skip') });
+if (WIDGET_VIEW) startWidgetHost(control, { sounding: () => sounding(last), toggle: () => runAction('play'), next: (mixsec) => runAction('skip', mixsec) });
 
 // The engineer's face, for ?view=machine only — the same chunk the panel mark
 // fetches, asked for after the ring has drawn itself once so the sigil that

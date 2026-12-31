@@ -22055,6 +22055,273 @@ SCENARIOS.push({
   },
 });
 
+// **A length a message** (round track-mixsec; the owner, 12-30: *"even if in load frame without that param, we can still
+// configure the mixing time for each particular track that we want to switch"*): the frame's address says nothing, and
+// `mixsec` on a `track` or a `next` is that change's alone.
+SCENARIOS.push({
+  name: 'a framing page\'s track or next says its own mixsec: that change alone takes it, one asked quicker does not wait out the longer mix on its way, and the address says nothing',
+  area: 'widget',
+  query: 'seed=1',
+  deadline: 170000,
+  drive: async (page) => {
+    const first = await page.evaluate(body(`
+      const said = window.__said = [];
+      const f = window.__frame = document.createElement('iframe');
+      f.style.cssText = 'position:fixed;left:0;bottom:0;width:200px;height:200px;border:0';
+      f.src = location.pathname + '?out=silent&view=widget&${WIDGET_LIST}';
+      window.addEventListener('message', (e) => { if (e.source === f.contentWindow && e.data && e.data.deepHouse === 1) said.push(e.data); });
+      document.body.appendChild(f);
+      await waitFor(() => said.some((m) => m.kind === 'state'), 25000);
+      const state = () => said.filter((m) => m.kind === 'state').slice(-1)[0];
+      f.contentWindow.postMessage({ deepHouse: 1, kind: 'play' }, '*');
+      await waitFor(() => state().playing || said.some((m) => m.kind === 'blocked'), 15000);
+      const box = f.getBoundingClientRect();
+      return { blocked: !state().playing, x: box.left + box.width / 2, y: box.top + box.height / 2 };
+    `));
+    if (first.blocked) await page.mouse.click(first.x, first.y);
+    return page.evaluate(body(`
+      const said = window.__said, f = window.__frame;
+      const send = (kind, more = {}) => f.contentWindow.postMessage({ deepHouse: 1, kind, ...more }, '*');
+      const state = () => said.filter((m) => m.kind === 'state').slice(-1)[0];
+      const c = () => f.contentWindow.ring.control, mix = () => c().mix, now = () => c().state.ctx.currentTime;
+      await waitFor(() => state().playing, 15000);
+      const settled = () => waitFor(() => !mix().state.incoming && !mix().playingOut && mix().state.transition === 0, 45000);
+      const laid = () => { const s = mix().state; return s.wait && s.wait.laid && s.seam && s.seam.laid ? s : null; };
+      const middle = async () => { await settled(); c().seekTo(0.4, true); await sleep(1500); };
+      // the output's own level, read every 40 ms: how long it is ever quieter than -55 dB
+      const an = c().state.ctx.createAnalyser(); an.fftSize = 4096; mix().master.out.connect(an);
+      const buf = new Float32Array(an.fftSize);
+      let quiet = 0, longest = 0, last = performance.now(), watching = false;
+      const watch = setInterval(() => {
+        an.getFloatTimeDomainData(buf);
+        let e = 0;
+        for (const x of buf) e += x * x;
+        const t = performance.now();
+        quiet = watching && 10 * Math.log10(e / buf.length + 1e-12) < -55 ? quiet + t - last : 0;
+        longest = Math.max(longest, quiet);
+        last = t;
+      }, 40);
+      const bars = (was) => 2 * Math.max(was, c().track.barSeconds, 2.6) + 2.5;
+      // asked, and waited for: how long to the swap, and the most it may be at two seconds
+      const over = async (kind, more) => {
+        await middle();
+        const was = c().placeHeard, bar = c().track.barSeconds, t = now();
+        send(kind, more);
+        const taken = await waitFor(() => c().placeHeard !== was, 30000), s = now() - t;
+        await sleep(300);
+        return { taken, s, most: bars(bar), index: state().index };
+      };
+      // asked, and only forecast: the seconds to the swap as the seam was laid; then let go again
+      const said2 = async (more, back) => {
+        await middle();
+        const t = now();
+        send('track', more);
+        await waitFor(() => laid() || (mix().state.wait && !mix().state.wait.laid), 8000);
+        await waitFor(() => laid(), 12000);
+        const s = laid() ? laid().wait.swapAt - t : null;
+        send('track', { value: back });
+        await waitFor(() => !mix().state.incoming, 4000);
+        return s;
+      };
+      const quick = await over('track', { value: 3, mixsec: 2 });
+      // the very next change is as long as ever, and so is one whose mixsec is no number
+      const plain = await said2({ value: 5 }, 3);
+      const none = await said2({ value: 5, mixsec: '2' }, 3);
+      const stayed = state().index;
+      const next = await over('next', { mixsec: 2 });
+      // a long mix running, and another track asked in two seconds: it does not wait the long one out
+      await middle();
+      watching = true;
+      const was = c().placeHeard, bar = c().track.barSeconds;
+      send('track', { value: 5, mixsec: 20 });
+      await waitFor(() => laid() && now() > laid().seam.at + 2.5, 20000);
+      const long = laid() ? laid().wait.swapAt - now() : null, t = now(), blending = !!mix().state.incoming;
+      send('track', { value: 2, mixsec: 2 });
+      const taken = await waitFor(() => c().placeHeard !== was, 30000);
+      // (watched to the swap: past it the arriving track's own intro has its spaces between kicks)
+      watching = false;
+      const cut = { long, blending, taken, s: now() - t, most: bars(bar) };
+      await sleep(300);
+      cut.index = state().index; cut.seed = c().state.seed;
+      // the other way round: a quick mix running and a slow one asked joins it, and is there no later than it asked
+      await middle();
+      const was2 = c().placeHeard;
+      send('track', { value: 3, mixsec: 8 });
+      await waitFor(() => laid() && now() > laid().seam.at + 1, 20000);
+      const swap = laid() ? laid().wait.swapAt : null;
+      send('track', { value: 4, mixsec: 30 });
+      await sleep(900);
+      const joined = { swap, same: laid() ? Math.abs(laid().wait.swapAt - swap) : null };
+      await waitFor(() => c().placeHeard !== was2, 30000);
+      await sleep(300);
+      joined.index = state().index;
+      clearInterval(watch);
+      const playing = state().playing, address = f.contentWindow.location.search, failed = said.some((m) => m.kind === 'failed');
+      send('pause');
+      await sleep(300);
+      f.remove();
+      return { quick, plain, none, stayed, next, cut, joined, longest, playing, address, failed };
+    `));
+  },
+  judge: (r) => {
+    const fails = [];
+    const sooner = (x, index) => x.taken && x.s < x.most && x.index === index;
+    if (!sooner(r.quick, 3)) fails.push(`track 3 at 2: ${JSON.stringify(r.quick)}`);
+    if (!(r.plain > 10)) fails.push(`the next change, unstated, is ${r.plain} s`);
+    if (!(r.none > 10)) fails.push(`a mixsec that is no number read as ${r.none} s`);
+    if (r.stayed !== 3) fails.push(`let go again, it is on ${r.stayed}`);
+    if (!sooner(r.next, 4)) fails.push(`next at 2: ${JSON.stringify(r.next)}`);
+    if (!r.cut.blending || !(r.cut.long > 10)) fails.push(`the long mix was not running: ${JSON.stringify(r.cut)}`);
+    if (!sooner(r.cut, 2)) fails.push(`track 2 at 2 inside a mix of 20: ${JSON.stringify(r.cut)}`);
+    if (r.longest > 200) fails.push(`letting the long mix go left ${Math.round(r.longest)} ms of silence`);
+    if (r.joined.same === null || r.joined.same > 0.15 || r.joined.index !== 4) fails.push(`a slow ask inside a quicker mix: ${JSON.stringify(r.joined)}`);
+    if (/mixsec/.test(r.address)) fails.push(`the address says ${r.address}`);
+    if (!r.playing || r.failed) fails.push('the set stopped, or it said failed');
+    return { ok: !fails.length, why: fails.join('; '), note: `track 3 in ${r.quick.s.toFixed(1)} s and next in ${r.next.s.toFixed(1)} at 2; ${r.plain?.toFixed(1)} unstated; inside a mix with ${r.cut.long?.toFixed(1)} s to go, ${r.cut.s.toFixed(1)}, silent for ${Math.round(r.longest)} ms at most` };
+  },
+});
+
+SCENARIOS.push({
+  // the instrument moves on the address (`modifiers.ts`): Safari refuses the address past 100 writes in a short while
+  name: 'an instrument\'s line dragged through 150 values writes the address once the hand rests, and a reset takes modifiers off it',
+  area: 'view',
+  query: 'v=2&seed=1',
+  page: body(OPEN_VIEW + `
+    const strips = () => [...document.querySelectorAll('#machine [role="button"][aria-label^="Strip "]')].filter((g) => g.getAttribute('aria-disabled') !== 'true');
+    const key = strips().find((g) => g.getAttribute('aria-label') === 'Strip kick') || strips()[0];
+    key.scrollIntoView({ block: 'center' });
+    await sleep(100);
+    key.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await sleep(200);
+    const pop = document.querySelector('.desk-pop');
+    pop.querySelector('.desk-device tbody tr.set').click();
+    await sleep(300);
+    const range = pop.querySelector('.desk-device-set input[type="range"]');
+    const put = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    const real = history.replaceState;
+    let writes = 0, refused = 0;
+    history.replaceState = function (...a) { if (/modifiers=/.test(String(a[2]))) writes++; try { return real.apply(this, a); } catch (e) { refused++; throw e; } };
+    const lo = Number(range.min), hi = Number(range.max);
+    for (let i = 1; i <= 150; i++) { put.call(range, String(lo + (hi - lo) * i / 200)); range.dispatchEvent(new Event('input', { bubbles: true })); await sleep(5); }
+    await sleep(600);
+    const after = (/[?&]modifiers=([^&]*)/.exec(location.search) || [])[1] ?? null;
+    const kept = Object.values(JSON.parse(localStorage.getItem('deep-house.machine.desk') || '{}').device || {}).flatMap((l) => Object.values(l));
+    const reset = pop.querySelector('button[aria-label^="Reset "]') || [...document.querySelectorAll('#machine button')].find((b) => b.textContent.trim().toUpperCase() === 'RESET');
+    reset.click();
+    await sleep(600);
+    const cleared = (/[?&]modifiers=([^&]*)/.exec(location.search) || [])[1] ?? null;
+    history.replaceState = real;
+    window.ring.machine.close(); ctl.stop();
+    return { writes, refused, after, kept, cleared };
+  `),
+  judge: (r) => {
+    const fails: string[] = [];
+    if (r.refused) fails.push(`the browser refused the address ${r.refused} times`);
+    if (!(r.writes >= 1 && r.writes <= 5)) fails.push(`${r.writes} writes for one drag`);
+    const said = Number(String(r.after ?? '').split(':').pop());
+    if (!r.after || r.kept.length !== 1 || Math.abs(said - r.kept[0]) > Math.abs(r.kept[0]) * 1e-4) fails.push(`the address says ${r.after}, the desk ${r.kept}`);
+    if (r.cleared !== null) fails.push(`the reset left ${r.cleared}`);
+    return { ok: !fails.length, why: fails.join('; '), note: `150 values, ${r.writes} write(s), ${r.after}; off again at the reset` };
+  },
+});
+
+// **Whose a link's instrument moves are** (`?modifiers=`; the owner, 12-30: a listener with moves of their own has the
+// link's *"only within current browser page"*; one who has none, *"like a blank spot, then we apply these modifiers and
+// store them"*). Each page is a frame of its own on this browser's one store.
+SCENARIOS.push({
+  name: 'a link\'s instrument moves are kept by a browser that has none, and are the page\'s alone where it has some: a reload, a move and RESET there leave the listener\'s own as they were',
+  area: 'view',
+  query: 'v=2&seed=5',
+  quiet: true,
+  deadline: 150000,
+  page: body(`
+    const KEY = 'deep-house.machine.desk';
+    const stored = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch (e) { return null; } };
+    const device = () => (stored() || {}).device || null;
+    const said = (w) => (/[?&]modifiers=([^&]*)/.exec(w.location.search) || [])[1] ?? null;
+    // a page of this browser on an address, once its desk stands: what it plays, and what it says
+    // (on the screen: WebKit holds back the frames of a page off it, and the view's reading of the desk with them)
+    const open = async (query) => {
+      const f = document.createElement('iframe');
+      f.style.cssText = 'position:fixed;left:0;top:0;z-index:9999;width:1280px;height:900px;border:0';
+      f.src = location.pathname + '?v=2&seed=5&out=silent' + (query ? '&' + query : '');
+      document.body.appendChild(f);
+      const up = await waitFor(() => { try { return !!(f.contentWindow && f.contentWindow.ring && f.contentWindow.ring.control.readout()); } catch (e) { return false; } }, 25000);
+      if (!up) return { up, close: () => f.remove() };
+      const w = f.contentWindow;
+      await bounded(w.ring.machine.open(), 12000);
+      await sleep(900);
+      const snap = () => w.ring.machine.snapshot();
+      return { up, w, plays: () => snap().desk.device, says: () => said(w), notes: () => snap().ledger.filter((e) => e.kind === 'desk').map((e) => e.what),
+        close: async () => { w.ring.machine.close(); await sleep(100); f.remove(); } };
+    };
+    const out = {};
+    localStorage.removeItem(KEY);
+    // nothing kept: the link's are played and kept, and are there on the next page without it
+    let p = await open('modifiers=kick.startHz:151');
+    out.blank = { up: p.up, plays: p.plays(), stored: device(), says: p.says() };
+    await p.close();
+    p = await open('');
+    out.after = { plays: p.plays(), says: p.says() };
+    const own = p.says();
+    await p.close();
+    // the page's own address opened again is its own: nothing borrowed
+    p = await open('modifiers=' + own);
+    out.again = { plays: p.plays(), borrowed: p.notes().some((n) => /this page's alone/.test(n)) };
+    await p.close();
+    // moves kept, a strip muted with them; another link's are this page's alone
+    const mine = stored();
+    mine.mix.mute = ['kick'];
+    localStorage.setItem(KEY, JSON.stringify(mine));
+    p = await open('modifiers=kick.startHz:171');
+    out.page = { plays: p.plays(), stored: device(), mute: stored().mix.mute.join(), says: p.says(), borrowed: p.notes().some((n) => /this page's alone/.test(n)) };
+    // a move by hand on it: on the address, and not in the store
+    const key = p.w.document.querySelector('#machine [role="button"][aria-label^="Strip kick"]');
+    if (key) key.dispatchEvent(new p.w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await sleep(300);
+    const row = p.w.document.querySelector('.desk-pop .desk-device tbody tr.set');
+    if (row) row.click();
+    await sleep(300);
+    const range = p.w.document.querySelector('.desk-pop .desk-device-set input[type="range"]');
+    if (range) {
+      Object.getOwnPropertyDescriptor(p.w.HTMLInputElement.prototype, 'value').set.call(range, String((Number(range.min) + Number(range.max)) / 2));
+      range.dispatchEvent(new p.w.Event('input', { bubbles: true }));
+      range.dispatchEvent(new p.w.Event('change', { bubbles: true }));
+    }
+    await sleep(700);
+    out.moved = { range: !!range, plays: p.plays(), stored: device(), says: p.says() };
+    const address = p.says();
+    await p.close();
+    // that address again (a reload): still the page's alone
+    p = await open('modifiers=' + address);
+    out.reload = { plays: p.plays(), stored: device(), says: p.says() };
+    // RESET there clears the page and the rest of the desk, and leaves the listener's own moves
+    const reset = p.w.document.querySelector('#machine [role="button"][aria-label="Reset the desk"]');
+    if (reset) reset.dispatchEvent(new p.w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await sleep(700);
+    out.reset = { live: !!reset, plays: p.plays(), stored: device(), mute: ((stored() || {}).mix || { mute: [] }).mute.join(), says: p.says() };
+    await p.close();
+    p = await open('');
+    out.home = { plays: p.plays(), says: p.says() };
+    await p.close();
+    localStorage.removeItem(KEY);
+    return out;
+  `),
+  judge: (r) => {
+    const fails: string[] = [];
+    const is = (x: any, hz: number) => !!x && Object.keys(x).join() === 'kick' && Object.keys(x.kick).join() === 'startHz' && Math.abs(x.kick.startHz - hz) < 1e-6;
+    if (!is(r.blank.plays, 151) || !is(r.blank.stored, 151) || r.blank.says !== 'kick.startHz:151') fails.push(`nothing kept, the link gave ${JSON.stringify(r.blank)}`);
+    if (!is(r.after.plays, 151) || r.after.says !== 'kick.startHz:151') fails.push(`the next page plays ${JSON.stringify(r.after)}`);
+    if (!is(r.again.plays, 151) || r.again.borrowed) fails.push(`its own address again: ${JSON.stringify(r.again)}`);
+    if (!is(r.page.plays, 171) || !is(r.page.stored, 151) || r.page.says !== 'kick.startHz:171' || !r.page.borrowed || r.page.mute !== 'kick') fails.push(`moves kept, another link gave ${JSON.stringify(r.page)}`);
+    if (!r.moved.range || !is(r.moved.stored, 151) || !r.moved.says || r.moved.says === 'kick.startHz:171' || JSON.stringify(r.moved.plays) === JSON.stringify(r.page.plays)) fails.push(`a move on the link's page: ${JSON.stringify(r.moved)}`);
+    if (JSON.stringify(r.reload.plays) !== JSON.stringify(r.moved.plays) || !is(r.reload.stored, 151) || r.reload.says !== r.moved.says) fails.push(`that page again: ${JSON.stringify(r.reload)}`);
+    if (!r.reset.live || Object.keys(r.reset.plays).length || !is(r.reset.stored, 151) || r.reset.mute || r.reset.says !== null) fails.push(`RESET on it: ${JSON.stringify(r.reset)}`);
+    if (!is(r.home.plays, 151)) fails.push(`home again plays ${JSON.stringify(r.home)}`);
+    return { ok: !fails.length, why: fails.join('; '), note: `nothing kept: the link's 151 Hz was kept; 151 kept: another link's 171, a move and a RESET on its page, and 151 again on the next page` };
+  },
+});
+
 // each row's tier and marks (`gate`, `night`, `weekly`; `measure`; `firefox`), by name: `tools/scenario-tiers.ts`
 applyTiers(SCENARIOS);
 

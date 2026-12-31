@@ -830,15 +830,16 @@ function pressTrack(name: Name, i: number): void {
  * track from the playlist, referring it by, say, number"*): the playing playlist's `n`th, from one. Sounding, it is
  * mixed in, or nothing where it is the track that plays or is already on its way (the playlist's own hand-over into it
  * apart, which waits for the record's last phrase: an ask is now). Stopped, it is the track Play will start and nothing
- * sounds. A number that is no track of the list's asks nothing.
+ * sounds. A number that is no track of the list's asks nothing. `mixsec`: how long this one change takes, where the
+ * message said.
  */
-function pickTrack(n: number, main: boolean): void {
+function pickTrack(n: number, main: boolean, mixsec: number | null): void {
   if (!playing || !Number.isInteger(n)) return;
   const { name, index } = playing, links = linksOf(name), i = n - 1;
   if (i < 0 || i >= links.length || !playable(links[i])) return;
   if (sounding()) {
     if (leavingFrom(name, i)) pressTrack(name, i);
-    else if (index !== i || asked?.own) playAt(name, i, 'cast', 0, { main });
+    else if (index !== i || asked?.own) playAt(name, i, 'cast', 0, { main, mixsec });
   } else if (index !== i || (main && deps.control.state.position === 0)) playAt(name, i, 'cast', 0, { main, silent: true });
 }
 /** Whether a playlist's track is the record a step on its way is leaving: asked away from, and not yet handed over. */
@@ -1871,7 +1872,7 @@ export function startPlaylists(d: PlaylistDeps): void {
   }
   lastRecord = recordKey();
   // the address names the playing Featured playlist (`in`) while its track plays (round featured-address)
-  d.control.steer({ next: () => step(1, 'skip'), back: () => step(-1, 'back'), leave, pick: pickTrack, count: () => (playing ? linksOf(playing.name).length : 0), place: () => playing && { ...playing }, heard,
+  d.control.steer({ next: (mixsec = null) => step(1, 'skip', { mixsec }), back: () => step(-1, 'back'), leave, pick: pickTrack, count: () => (playing ? linksOf(playing.name).length : 0), place: () => playing && { ...playing }, heard,
     context: (search) => trackShareLink(search, playing?.name),
     // a seek let go of the step on its way: the list names the record's track again, and asks from where it landed
     dropped: () => { if (asked && recordKey() === asked.from) { stepDropped(); render(); } },

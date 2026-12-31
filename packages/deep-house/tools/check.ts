@@ -2613,6 +2613,7 @@ const REPORT_SITES = [
   ['ring.ts', "void import('./midi/run.ts').then((m) => m.startMidi(control)).catch((err) =>", 'view', 1],
   ['ring.ts', "void import('./machine/keep.ts').then((m) => m.keepDesk(control)).catch((err) =>", 'view', 1],
   ['ring.ts', '} catch (e) { /* a page with no history to write on */', 'address', 1],
+  ['modifiers.ts', '} catch (e) { /* a page with no history to write on */', 'address', 1],
   ['motion.ts', 'try { fn(on); } catch (err) {', 'page', 1],
 ];
 check('every error the page catches and the audit calls ours is reported from its catch, under a kind the table holds', () => {

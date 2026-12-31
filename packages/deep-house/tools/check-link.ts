@@ -845,3 +845,23 @@ test('(p) a track\'s link knows its Featured playlist (round pl-link): `in` is a
   const at = featuredPlace(new URL(linkInFeatured('https://deephouse.audio/?seed=7&v=2', twice)).search, [twice]);
   assert.ok(at && at.index === 0, 'a track standing twice did not land on its first place');
 });
+
+test('(q) the instrument moves on the address (`modifiers`): a class of its own and no sound; they read back as written; an entry that does not read is left out, and one named as every object\'s own is, never reaching the page\'s `Object`; never on a saved track', async () => {
+  const { encodeModifiers, decodeModifiers, withModifiers } = await import('../src/modifiers.ts');
+  const { normaliseLink } = await import('../src/playlists.ts');
+  assert.equal(ROWS.get('modifiers')?.class, 'desk');
+  const moves = { hatBreakOpen: { base: 430, 'ratios[2]': 2.5 }, kick: { startHz: 150 } };
+  const value = 'hatBreakOpen.base:430,hatBreakOpen.ratios.2:2.5,kick.startHz:150';
+  assert.equal(encodeModifiers(moves), value);
+  assert.deepEqual(decodeModifiers(value), moves);
+  assert.deepEqual(decodeModifiers('junk,kick:1,kick.startHz:x,kick.startHz:,.a:1,kick.startHz:150'), { kick: { startHz: 150 } });
+  const own = Object.getOwnPropertyNames(Object).sort(), keys = Object.keys;
+  assert.deepEqual(decodeModifiers('constructor.keys:1,constructor.probe:1,toString.x:1,kick.constructor.x:1,__proto__.x:1'), {});
+  assert.equal(Object.keys, keys);
+  assert.deepEqual(Object.getOwnPropertyNames(Object).sort(), own);
+  const track = 'seed=5&v=2';
+  assert.equal(withModifiers(track, moves), `${track}&modifiers=${value}`);
+  assert.equal(withModifiers(`${track}&modifiers=${value}`, {}), track);
+  assert.ok(linkSameSound(`${track}&modifiers=${value}`, track));
+  assert.equal(normaliseLink(`${track}&modifiers=${value}`).link, track);
+});

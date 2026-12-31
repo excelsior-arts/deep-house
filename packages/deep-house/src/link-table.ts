@@ -100,7 +100,7 @@ export const LINK_ROWS: readonly LinkRow[] = Object.freeze([
   { name: 'groove', class: 'private', absent: 'the theme\'s own kit', written: 'never; kept as given, read as the plans are made (the private tier only): `uplifting` (the off-beat hat opened, a clap on two and four, the sixteenths quieter, the kick 1.5 dB down)' },
   { name: 'reach', class: 'private', absent: 'the style\'s own reach (house-v2: 0, today\'s band); a release build never reads it', written: 'only by the private tier\'s slider in the machine view; kept as given' },
   // the machine view's instrument moves on the address (`src/modifiers.ts`): `voice.path:value`, a comma between
-  { name: 'modifiers', class: 'desk', absent: 'the instrument moves this browser kept (none on a fresh one)', written: 'by the desk on every instrument move and RESET, while any line is moved; taken off when none is. Read once as the page opens, in place of the kept moves' },
+  { name: 'modifiers', class: 'desk', absent: 'the instrument moves this browser kept (none on a fresh one)', written: 'by the desk on every instrument move and RESET, while any line is moved; taken off when none is. Read once as the page opens: kept as this browser\'s own where it had none, this page\'s alone where it had (`modifiers.ts`)' },
   // round audio-slack: a check's render made to fall behind, for the slowdown watch (`src/render-stress.ts`)
   { name: 'stress', class: 'view', absent: 'no stress', written: 'never; kept as given, read once as the context is made; never on a shared link' },
 ]);
