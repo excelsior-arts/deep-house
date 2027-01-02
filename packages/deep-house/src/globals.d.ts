@@ -13,6 +13,8 @@
  * which a release refuses. `vite.config.ts`.
  */
 declare const __PRIVATE_TOOLS__: boolean;
+/** The private tier's recorder with it (CAPTURE and the strips' WAV); off in `npm run build:page`, a review copy's build. */
+declare const __RECORDER__: boolean;
 /** The page's version, from its package.json, for the exception tracker's release. */
 declare const __APP_VERSION__: string;
 /** Round stab-punch's sketch a private-tier build plays (`VITE_STAB_PUNCH`, src/stab-punch.ts); null in every other build. */

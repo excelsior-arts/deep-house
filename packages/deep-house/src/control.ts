@@ -14,6 +14,7 @@ import { linkRead, linkHere, linkWrite, linkRaw, linkBare, linkOver, linkSameSou
 import type { LinkProblem, LinkState } from './link.ts';
 import { recipeById } from './recipes.ts';
 import { reachOf } from './library-draw.ts';
+import { readKeptMix } from './mix-kept.ts';
 import type { Spell } from './spell.ts';
 import type { Recipe } from './recipe.ts';
 import { definitionOf } from './generation.ts';
@@ -960,9 +961,10 @@ export function createControl({ seed = 1, preset = 'auto', minutes = null }: Con
 
   /**
    * **How long an asked mix takes** (round mixsec, `mixsec=`, every build): seconds until the arriving track takes over
-   * in a change a hand asks for, or `null` for the style's own. The transport's (`mix.setMixSeconds`); never stored.
+   * in a change a hand asks for, or `null` for the style's own. The transport's (`mix.setMixSeconds`). Where the address
+   * says none, a dev or preview build reads the one its slider kept (`mix-kept.ts`).
    */
-  let mixSec: number | null = typeof location === 'undefined' ? null : mixSecOf(linkRaw('mixsec', location.search));
+  let mixSec: number | null = typeof location === 'undefined' ? null : mixSecOf(linkRaw('mixsec', location.search)) ?? readKeptMix();
 
   const state: ControlState = {
     seed: String(seed),      // the master seed: the whole set comes from it
@@ -3341,7 +3343,7 @@ export function createControl({ seed = 1, preset = 'auto', minutes = null }: Con
       reachAsked = next;
       // Playing, the theme the music is on is planned again at it and handed
       // over in place at the next phrase line (`mix.setReach`, a pull's shape).
-      // No cut is armed: the ring draws nothing for a reach — the DRAW block
+      // No cut is armed: the ring draws nothing for a reach — the LAB block
       // and the ledger are where it is seen. Stopped, the theme the page is on
       // is planned again at it, restated as a pull is ('spell'), never flashed.
       if (state.mix) {

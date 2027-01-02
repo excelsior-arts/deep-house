@@ -133,10 +133,10 @@ export function openMachineView(control: Control, exit?: () => void): MachineVie
     takeDown();
     throw err;
   }
-  // The private tier's CAPTURE block, into the left column's slot above ENGINE (`./private/record-tools.tsx`): a dev or preview build only, and nothing at all in a release.
-  if (typeof __PRIVATE_TOOLS__ !== 'undefined' && __PRIVATE_TOOLS__) for (const load of Object.values(import.meta.glob<{ mountRecordTools(c: Control, host: HTMLElement): void }>('./private/record-tools.tsx'))) void load().then((m) => m.mountRecordTools(control, host));
-  // and its DRAW block, under it (`./private/draw-tools.tsx`, round D1): the reach of the library draw, the same guard.
-  if (typeof __PRIVATE_TOOLS__ !== 'undefined' && __PRIVATE_TOOLS__) for (const load of Object.values(import.meta.glob<{ mountDrawTools(c: Control, host: HTMLElement): void }>('./private/draw-tools.tsx'))) void load().then((m) => m.mountDrawTools(control, host));
+  // The private tier's CAPTURE block, into the left column's slot above ENGINE (`./private/record-tools.tsx`): a dev or preview build only, and nothing at all in a release or a review copy (`__RECORDER__`).
+  if (typeof __PRIVATE_TOOLS__ !== 'undefined' && __PRIVATE_TOOLS__ && __RECORDER__) for (const load of Object.values(import.meta.glob<{ mountRecordTools(c: Control, host: HTMLElement): void }>('./private/record-tools.tsx'))) void load().then((m) => m.mountRecordTools(control, host));
+  // and its LAB block, under it (`./private/lab-tools.tsx`, round D1): the reach of the library draw and the mix length, the same guard.
+  if (typeof __PRIVATE_TOOLS__ !== 'undefined' && __PRIVATE_TOOLS__) for (const load of Object.values(import.meta.glob<{ mountLabTools(c: Control, host: HTMLElement): void }>('./private/lab-tools.tsx'))) void load().then((m) => m.mountLabTools(control, host));
   const facts = store.facts();
   note('transport', 'the machine view was opened', {
     fps: facts.fps, taps: facts.taps, reduced: facts.reduced, coarse: facts.coarse,

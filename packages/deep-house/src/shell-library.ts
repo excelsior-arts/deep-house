@@ -342,6 +342,8 @@ export function startShellLibrary(d: { openFile: (f: File) => void } & LockDeps)
   if (!s) return;
   // inside the app, the App Store badge in About points at itself: it goes (his word 10-21: the web only)
   document.getElementById('aboutStore')?.remove();
+  // and the web catalogs' badges at its foot (the owner, 01-01: "only for web site version (not embed in app)")
+  document.getElementById('aboutBadges')?.remove();
   // the lock screen's Save: the flag follows what plays (a theme, a mix-in, a bird that moves the sound) once a
   // second, which a hidden page's timers still keep, and the library at once (lockSoon)
   lock = { doc: d.doc, link: d.link, save: d.save };

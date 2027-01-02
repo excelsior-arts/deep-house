@@ -18,7 +18,7 @@
 //
 // Public tier: the machine view is public and a scene carries nothing
 // private, so the block is drawn by the view itself, in the slot the side
-// pane leaves for it under CAPTURE and DRAW.
+// pane leaves for it under CAPTURE and LAB.
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Control } from '../control.ts';

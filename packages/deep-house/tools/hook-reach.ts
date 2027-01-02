@@ -5,7 +5,7 @@
 //
 //   node tools/hook-reach.ts                 the table
 //   node tools/hook-reach.ts --seeds 12      fewer seeds, for a fast loop
-//   node tools/hook-reach.ts --reach 0.5     at a reach of the dial (the machine view's DRAW; 0 by default, as every link)
+//   node tools/hook-reach.ts --reach 0.5     at a reach of the dial (the machine view's LAB; 0 by default, as every link)
 //
 // A theme plays the hook where its plan's dice carry one (`dice.hook`, `src/hook.ts`) and its notes are in the plan. Read
 // off the plans, never a render.

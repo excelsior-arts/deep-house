@@ -3627,6 +3627,8 @@ interface CellNode {
   fillFrom: number;
   fillP: number;
   fillPlan: number;
+  /** the instant it is filling to, on the set's clock: only a move of this one is a re-plan of this circle */
+  fillEnd: number;
   /** the hover and in-action halo, and the ornament ring outside it (round K12) */
   markWide: Mark<SVGCircleElement>;
   markCrisp: Mark<SVGCircleElement>;
@@ -3714,7 +3716,7 @@ function liveCell(c: CellNode): CellNode {
  * breathing — were never lost and are only listed here so
  * the next reader knows where each of them lives.
  */
-interface CarriedMotion { halo: number; flash: number; flashR: number; mark: number; orn: number; fillFrom: number; fillP: number; fillPlan: number }
+interface CarriedMotion { halo: number; flash: number; flashR: number; mark: number; orn: number; fillFrom: number; fillP: number; fillPlan: number; fillEnd: number }
 
 function carryMotion(): CarriedMotion[] {
   return cellNodes.map((c, i) => ({
@@ -3726,6 +3728,7 @@ function carryMotion(): CarriedMotion[] {
     fillFrom: c.fillFrom,
     fillP: c.fillP,
     fillPlan: c.fillPlan,
+    fillEnd: c.fillEnd,
   }));
 }
 
@@ -3871,7 +3874,7 @@ function buildCells(r: Readout) {
       dx: kx - x, dy: ky - y, wx: 0, wy: 0, put: '', putKnot: '', putHalo: halo,
       bird: bird2, pendFill, holdArc, markWide, markCrisp, orn,
       markAt: was ? was.mark : 0, ornAt: was ? was.orn : 0, markSaid: '',
-      fillFrom: was ? was.fillFrom : -1, fillP: was ? was.fillP : 0, fillPlan: was ? was.fillPlan : 0,
+      fillFrom: was ? was.fillFrom : -1, fillP: was ? was.fillP : 0, fillPlan: was ? was.fillPlan : 0, fillEnd: was ? was.fillEnd : -1,
       value: valueOf(bird2), held: controls && heldValue.has(bird2), pulling: false,
       implied: null, impliedFor: -1, impliedTheme: -1, impliedAt: 0, impliedTrail: 0, impliedAsk: '', impliedNext: false, impliedR: null,
       saidTitle: '', saidArc: '', inks, inkW: -1, inkSaid: -1, inkGen: -1, typeSaid: '' };
@@ -5097,13 +5100,24 @@ function runLinesFade(now: number) {
 
 /** When the hand last asked the music for something, on the set's own clock: every wait's fill runs from here (round K12c, MIX-X1). */
 let dropAt = -1;
-/** A plan's identity as far as a listener can hear it: its tempo, key, length, room and every die. */
+/**
+ * **A plan's identity as far as a hand-over into it can be heard**: its tempo, key, length, room and every die, and what
+ * its notes and its rooms are played at. It was the first five alone, and a small move of Zephyr or Tide rolls no die:
+ * the hats' tone, the reverb and the hall changed at the swap with no circle to say so (the owner, 12-31: *"Zhephyr not
+ * always show radial progress for some reason"*, *"I see with Tide similar issue somettimes"*). What a bird asks of the
+ * seasoning (`knobs`) is left out: that is heard on the next note (`reseason`, mix.ts).
+ */
 const planSigs = new WeakMap<object, string>();
 function planSig(t: any): string {
   if (!t) return '';
   let v = planSigs.get(t);
   if (v === undefined) {
-    v = JSON.stringify([t.bpm, t.key && t.key.name, t.bars, t.presetLabel, t.dice]);
+    // (a third of a megabyte as text, 0.8 of a millisecond on this Mac and 5 at a sixth of its speed: read once a plan,
+    // at the drop and never in a drag, and a number of it is what is kept)
+    const played = JSON.stringify([t.events, t.paramOverrides]);
+    let h = 0x811c9dc5;
+    for (let i = 0; i < played.length; i++) h = Math.imul(h ^ played.charCodeAt(i), 0x01000193);
+    v = JSON.stringify([t.bpm, t.key && t.key.name, t.bars, t.presetLabel, t.dice, played.length, h >>> 0]);
     planSigs.set(t, v);
   }
   return v;
@@ -5179,9 +5193,9 @@ function paintHeld(r: Readout | null) {
       // the fast broken place filled a whole hand-over into its own plan. The
       // wait still carries a fill on while the comparison is being planned
       // (`planSoon`, a task away), and starts none.
-      const planMoves = con ? planSig(con.theme.track) !== planSig(con.base.track) : null;
+      // (the two plans are read whole, so only for a bird let go: a drag asks for eleven plans a second)
       const own = !c.pulling && !birdLanded(c.bird, r.spell)
-        && (planMoves ?? (w ? c.fillFrom >= 0 : c.impliedNext));
+        && (con ? planSig(con.theme.track) !== planSig(con.base.track) : w ? c.fillFrom >= 0 : c.impliedNext);
       const moved = c.consequent && dropWaits;
       // the tempo goes on arriving after the seam, for as long as the transport says it does
       const gliding = tempo && c.fillFrom >= 0 && !!w && w.heardAt > nowC;
@@ -5198,9 +5212,13 @@ function paintHeld(r: Readout | null) {
       paintCellInk(c, on && c.pulling ? 0 : -1);
       continue;
     }
-    // from its own drop; a later ask re-bases it only when it moved the plan
-    // (a second ask joining the hand-over leaves this bird's wait as it was)
-    if (c.fillFrom < 0 || (dropAt > c.fillFrom && dropWaits && (!w || w.plan !== c.fillPlan))) { c.fillFrom = dropAt >= 0 ? dropAt : nowC; c.fillP = 0; c.fillPlan = w ? w.plan : 0; }
+    // from its own drop; a later ask re-bases it only when it moved the
+    // instant this circle ends at (a second ask joining the hand-over leaves
+    // this bird's wait as it was: the plan's number moves with the tempo's
+    // arrival too, which only Ember's waits for)
+    const end = w ? (tempo ? Math.max(w.heardAt, w.swapAt) : w.swapAt) : -1;
+    const replanned = !!w && (c.fillPlan <= 0 || Math.abs(end - c.fillEnd) > 0.1);
+    if (c.fillFrom < 0 || (dropAt > c.fillFrom && dropWaits && (!w || replanned))) { c.fillFrom = dropAt >= 0 ? dropAt : nowC; c.fillP = 0; c.fillPlan = w ? w.plan : 0; c.fillEnd = end; }
     let p = c.fillP;
     if (!w && dropWaits && c.fillPlan !== 0) {
       // **The wait it was drawn against is gone** (the deep review of 10-08: a
@@ -5212,10 +5230,9 @@ function paintHeld(r: Readout | null) {
       p = 0;
     } else if (REDUCED) p = 1;
     else if (w) {
-      // a genuine re-plan — the plan's number moved — may step the fill back;
+      // a genuine re-plan — its end moved — may step the fill back;
       // the clock running never does
-      if (w.plan !== c.fillPlan) { c.fillPlan = w.plan; c.fillP = 0; p = 0; }
-      const end = tempo ? Math.max(w.heardAt, w.swapAt) : w.swapAt;
+      if (replanned) { c.fillPlan = w.plan; c.fillEnd = end; c.fillP = 0; p = 0; }
       p = Math.max(p, clamp((nowC - c.fillFrom) / Math.max(0.001, end - c.fillFrom), 0, 1));
     } else if (!dropWaits) p = 1;
     c.fillP = p;

@@ -1318,8 +1318,8 @@ export function Machine({ store, control, ringHost, exit }: {
               its own so it does not read as a reading */}
           {/* the private tier's CAPTURE block fills this (its record tools); a release build leaves it empty */}
           <div data-slot="capture" />
-          {/* and its DRAW block this (the reach of the library draw, round D1); empty in a release */}
-          <div data-slot="draw" />
+          {/* and its LAB block this (the reach of the library draw, round D1, and the mix length); empty in a release */}
+          <div data-slot="lab" />
           {/* the saved desk (round D3): the view's own, public, in a slot of its own beside them */}
           <div data-slot="scenes">
             <Fold name="scenes" className="scene-block">

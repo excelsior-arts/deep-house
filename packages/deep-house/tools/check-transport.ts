@@ -26,7 +26,7 @@ import { VOICES } from '@deep-house/engine/voices';
 import { makeDeck, pourDeck, deckContextTime, holdsOnGrid } from '@deep-house/engine/deck';
 import { makeV1Master } from '@deep-house/engine/graph';
 import { layOut } from '../src/set-plan.ts';
-import { seamTempo, playsKick, sameFormTime, seamPlan, blendAsked, listPull, SPLIT_SWAP_BARS, beatLed } from '../src/performance.ts';
+import { seamTempo, glideShare, glideBarsAt, playsKick, sameFormTime, seamPlan, blendAsked, listPull, SPLIT_SWAP_BARS, beatLed } from '../src/performance.ts';
 import { seamCurves, setOptions, splitSwap, tailSeconds, leadFor, swapAfterBars } from '../src/set-plan.ts';
 import { STRATEGIES } from '../src/strategies/index.ts';
 import { outputClipWriter, lines as ledgerLines, isReported, CLIP_EPISODE_MS } from '../src/ledger.ts';
@@ -432,6 +432,45 @@ test('a near move blends beat-matched on the outgoing grid and glides a bar a pe
   const glideS = r.reached - (r.t0 + r.blendIn + r.blend);
   assert.ok(Math.abs(glideS - bars * barS) < 2, `the glide took ${glideS.toFixed(1)} s where ${bars} bars at about ${((r.from + r.own) / 2).toFixed(1)} BPM is ${(bars * barS).toFixed(1)} s`);
   assert.ok(Math.abs(r.said - r.reached) < 1, `settleIn said ${(r.said - r.t0).toFixed(1)} s and the tempo was heard at ${(r.reached - r.t0).toFixed(1)} s`);
+});
+
+test('a stated mix settles its tempo for its share (round tempo-slide): the bars, the grid live and rendered, and the wait said at the ask is the one laid', async () => {
+  const own = { swapSeconds: 14, fadeSeconds: 8, crossSeconds: 2 }, at = (s: number) => ({ ...own, swapSeconds: s, stated: true });
+  assert.equal(glideShare(own, own), 1, 'nothing stated');
+  assert.equal(glideShare(undefined, own), 1, 'no hand');
+  assert.equal(glideShare(at(30), own), 1, 'a longer mix glides no longer');
+  assert.ok(Math.abs(glideShare(at(3), own) - 3 / 14) < 1e-12);
+  const o = { tempoGlideBars: 16 };
+  assert.deepEqual([1, 3 / 14, 8 / 14, 1 / 14].map((k) => glideBarsAt(1.05, o, k)), [5, 2, 3, 1], 'five bars for 5 %, whole ones and one at the least');
+  assert.deepEqual([1, 3 / 14].map((k) => glideBarsAt(1.002, o, k)), [16, 4], 'a drift');
+  // live, the near move of the test above: four bars unstated, one at three seconds
+  let plan = 0;
+  const r = await tempoSeam('19', null, async (m) => { m.setMixSeconds(3); const p = await m.cast('7'); plan = m.state.wait.plan; return p; });
+  const glideS = r.reached - (r.t0 + r.blendIn + r.blend), barS = 240 / ((r.from + r.own) / 2);
+  assert.ok(glideS > 0 && glideS < 1.6 * barS, `the glide took ${glideS.toFixed(1)} s where a bar is ${barS.toFixed(1)}`);
+  assert.ok(Math.abs(r.said - r.reached) < 0.6, `settleIn said ${(r.said - r.t0).toFixed(1)} s and the tempo was heard at ${(r.reached - r.t0).toFixed(1)} s`);
+  assert.equal(plan, 1, 'the seam laid is the one the ask said');
+  // rendered: the same bars on the grid
+  const style = STRATEGIES['house-v2'].style, plans = [planTheme('19', 1, { strategy: 'house-v2' } as any), planTheme('7', 1, { strategy: 'house-v2' } as any)];
+  const glideOf = (handSeam: any) => { const s = layOut(plans, { style, ...(handSeam ? { handSeam } : {}) } as any); return s.clock.steadyAt() - s.seams[0].end; };
+  const whole = glideOf(null), short = glideOf({ ...style.set.handSeam, swapSeconds: 3, stated: true });
+  assert.ok(whole > 0 && Math.abs(short / whole - 1 / 4) < 0.03, `rendered ${short.toFixed(1)} s against ${whole.toFixed(1)}`);
+});
+
+test('a bird\'s move that keeps the tempo is heard at the swap from the ask on, so a second ask does not read as a re-plan (the review of 12-31)', async () => {
+  for (const seconds of [null, 3]) {
+    const { ctx, mix } = await aSet('19', 'house-v2', {});
+    await play(ctx, 18);
+    if (seconds) mix.setMixSeconds(seconds);
+    const said: any[] = [], off = mix.on ? mix.on(() => { const w = mix.state.wait; if (w && !w.laid) said.push({ ...w }); }) : null;
+    const p = await mix.setSpell({ tide: 0.9 });
+    const w: any = mix.state.wait;
+    assert.ok(p && w && w.laid, 'the move armed no hand-over');
+    assert.equal(w.plan, 1, `the wait was planned again: heard at ${(w.heardAt - w.swapAt).toFixed(2)} s past the swap${said.length ? `, said ${(said[0].heardAt - said[0].swapAt).toFixed(2)}` : ''}`);
+    assert.equal(w.heardAt, w.swapAt);
+    if (typeof off === 'function') off();
+    mix.stop();
+  }
 });
 
 // Since GA5 Ember is a curve (`TEMPO_CURVE`): 0.40 is 104 and 0.14 is 54 on seed 1,

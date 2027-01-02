@@ -5,7 +5,7 @@
 //   node tools/parts-reach.ts                 the table
 //   node tools/parts-reach.ts --seeds 12      fewer seeds, for a fast loop
 //   node tools/parts-reach.ts --tree <dir>    another checkout's composer (a before), read the same way
-//   node tools/parts-reach.ts --reach 0.5     at a reach of the dial (the machine view's DRAW; 0 by default, as every link):
+//   node tools/parts-reach.ts --reach 0.5     at a reach of the dial (the machine view's LAB; 0 by default, as every link):
 //                                             the ensembles' zones widen past their radius (engine-data)
 //
 // Read off the plans' composition trace (`dice.composition`), never a render.

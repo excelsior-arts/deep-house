@@ -71,7 +71,7 @@ export function Fold({ name, title, className, label, children, after, region }:
 }
 
 /**
- * The same fold for a block the private tier builds without React (CAPTURE, DRAW): the header's words go into a key,
+ * The same fold for a block the private tier builds without React (CAPTURE, LAB): the header's words go into a key,
  * and the rest of the block is hidden while it is folded.
  */
 export function foldBlock(block: HTMLElement, title: HTMLElement, name: string): void {

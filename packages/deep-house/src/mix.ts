@@ -35,7 +35,7 @@ import { resolveSettings, settingsOf } from '@deep-house/engine/settings';
 import { prepareVoices } from '@deep-house/engine/voices';
 import { lateInfo, noteTransportStart, Offline, latencies } from '@deep-house/engine/dsp';
 import { freeRingSeconds } from './musical-time.ts';
-import { seamPlan, seamFromHere, mixPointSeconds, blendBarsFor, blendAsked, compilePerformance, programOf, PHRASE_BARS, ROOM_BARS, seamTempo, glideBarsFor, rideInRoom, lineWithRoom, handSeamBars, handSeamAt, playsKick, sameFormTime, noteKnobs, freeSides, freeSeamBars, isFree, splitSeamBars, ownClocks, listPull } from './performance.ts';
+import { seamPlan, seamFromHere, mixPointSeconds, blendBarsFor, blendAsked, compilePerformance, programOf, PHRASE_BARS, ROOM_BARS, seamTempo, glideShare, glideBarsAt, glideBarsFor, rideInRoom, lineWithRoom, handSeamBars, handSeamAt, playsKick, sameFormTime, noteKnobs, freeSides, freeSeamBars, isFree, splitSeamBars, ownClocks, listPull } from './performance.ts';
 import type { SeamTempo, HandSeam, HandSeamBars } from './performance.ts';
 import {
   applyBypass, readBypass, seamCurves, setOptions, swapAfterBars, themeSeed, splitSwap, tailSeconds, seamShape, leadFor, mainEntry,
@@ -1707,9 +1707,12 @@ export function createMix(ctx: AudioContext, opts: Partial<MixOptions> = {}) {
     if (fs) return { at, swapAt, end, heardAt: Math.max(swapAt, now) };
     const perBeat = m * rule.perBeat;
     const target = playBeat(arriving) * perBeat;
-    const over = Math.max(1, (glideBarsFor(spb / target, o) * 4) / perBeat);
+    const over = Math.max(1, (glideBarsAt(spb / target, o, glideShare(seconds, o.handSeam)) * 4) / perBeat);
     // ridden all the way, the tempo is heard at the swap, where the readout turns over; otherwise at the end of the glide after the blend
-    const heard = r.ride > 0 && r.glide === 0 ? swapAt : end + glideSeconds(spb, target, over);
+    // (and one that does not move glides nothing, so it is heard at the swap, as `layWait` reads it off the clock: the
+    // blend's end here made every bird's second ask look like a re-plan, and every waiting circle began again)
+    const glide = glideSeconds(spb, target, over);
+    const heard = (r.ride > 0 && r.glide === 0) || !(glide > 0) ? swapAt : end + glide;
     return { at, swapAt, end, heardAt: Math.max(swapAt, heard) };
   }
 
@@ -1920,7 +1923,7 @@ export function createMix(ctx: AudioContext, opts: Partial<MixOptions> = {}) {
     // will be the arriving theme's own, and a face reads the whole wait off
     // it. Nothing before the blend's end moves, and nothing after it has been
     // handed to the audio clock yet.
-    if (!fs) glideAfter(transition.end, incoming);
+    if (!fs) glideAfter(transition.end, incoming, glideShare(hand?.of, o.handSeam));
     layWait();
     note('seam', cut ? 'a cut began' : 'a hand-over began', {
       bars,
@@ -2394,7 +2397,7 @@ export function createMix(ctx: AudioContext, opts: Partial<MixOptions> = {}) {
     aim = dest;
     nextPlan = null;
     planAhead();
-    if (!freeJoin) glideAfter(transition.end, fresh);
+    if (!freeJoin) glideAfter(transition.end, fresh, glideShare(hand?.of, o.handSeam));
     layWait();
     note('seam', 'a second ask joined the hand-over', {
       into: String(arriving.seed), atBar: +(entry / arriving.barSeconds).toFixed(2),
@@ -2660,11 +2663,12 @@ export function createMix(ctx: AudioContext, opts: Partial<MixOptions> = {}) {
    * what the seam's rule gives what is left (`glideBarsFor`): sixteen bars for
    * a drift, a bar a percent for anything more, in the arriving theme's own
    * bars; nothing at all after a far jump, whose ride ended on this tempo.
+   * `share`: a stated mix's glide is as much shorter as the mix is (`glideShare`).
    */
-  function glideAfter(end: number, arriving: Deck) {
+  function glideAfter(end: number, arriving: Deck, share = 1) {
     const beat = clock!.beatAt(end);
     const target = aimBeat(arriving);
-    const over = Math.max(1, (glideBarsFor(clock!.spbAt(beat) / target, o) * 4) / (arriving.perBeat ?? 1));
+    const over = Math.max(1, (glideBarsAt(clock!.spbAt(beat) / target, o, share) * 4) / (arriving.perBeat ?? 1));
     moveGrid(beat, over, (b) => clock!.glide(b, target, over));
   }
 

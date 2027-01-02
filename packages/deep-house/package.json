@@ -1,6 +1,6 @@
 {
   "name": "@deep-house/app",
-  "version": "2.6.4",
+  "version": "2.6.5",
   "description": "Deep House — the composer and the page: the dice, the corpus, the style, the sound stage, the set and the ring.",
   "private": true,
   "type": "module",
@@ -15,6 +15,7 @@
     "dev": "VITE_PRIVATE_TOOLS=1 vite",
     "build": "vite build",
     "build:preview": "VITE_PRIVATE_TOOLS=1 vite build",
+    "build:page": "VITE_PRIVATE_TOOLS=page vite build",
     "preview": "vite preview",
     "check": "node tools/check-all.ts",
     "guards": "node tools/check-program-guards.ts",

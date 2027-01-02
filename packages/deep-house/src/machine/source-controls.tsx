@@ -53,7 +53,7 @@ interface Exporter {
   exportSource(control: Control, voices: string[], o?: { dry?: string[] }): Promise<unknown>;
 }
 const PRIVATE: Record<string, () => Promise<Exporter>> =
-  typeof __PRIVATE_TOOLS__ !== 'undefined' && __PRIVATE_TOOLS__ ? import.meta.glob<Exporter>('./private/source-export.ts') : {};
+  typeof __PRIVATE_TOOLS__ !== 'undefined' && __PRIVATE_TOOLS__ && __RECORDER__ ? import.meta.glob<Exporter>('./private/source-export.ts') : {};
 const exporter: (() => Promise<Exporter>) | null = Object.values(PRIVATE)[0] ?? null;
 
 /** A strip's buttons: this big, this far apart, and no nearer. */

@@ -55,6 +55,10 @@ let out = resolve(import.meta.dirname, ROOT, SITE);
 // modules run under node, where there is no `import.meta.env` to read: the one
 // place that reads it guards it by `typeof`.
 const PRIVATE_TOOLS = !!process.env.VITE_PRIVATE_TOOLS;
+// **`VITE_PRIVATE_TOOLS=page` is the private tier without its recorder** (`npm run build:page`), for a review copy
+// served where anyone with the address could open it: the WAV and the video tools stay in the dev server, the local
+// builds and the apps built from them.
+const RECORDER = PRIVATE_TOOLS && process.env.VITE_PRIVATE_TOOLS !== 'page';
 if (PRIVATE_TOOLS) console.log('deep-house: building with the private tier\'s tools — not a release build.');
 
 export default defineConfig({
@@ -65,6 +69,7 @@ export default defineConfig({
     // (`machine/source-controls.tsx`) is a dead branch and not a byte of it is
     // bundled; `tools/check-release.ts` proves it on the shipped files.
     __PRIVATE_TOOLS__: JSON.stringify(PRIVATE_TOOLS),
+    __RECORDER__: JSON.stringify(RECORDER),
     // The page's version, for the exception tracker's `release` (src/instrument.ts).
     __APP_VERSION__: JSON.stringify(JSON.parse(readFileSync(resolve(import.meta.dirname, 'package.json'), 'utf8')).version),
     // Round stab-punch's sketch builds (src/stab-punch.ts): the sketch a private-tier build plays, `VITE_STAB_PUNCH=a|b|c|d`;

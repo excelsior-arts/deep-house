@@ -931,6 +931,9 @@
       #libAbout .aboutMaker { margin: 32px 0 0; font-size: calc(12.24px * var(--pk, 1)); font-weight: 500; letter-spacing: 0.12em; }
       #libAbout .aboutMaker a { color: var(--gold); opacity: 0.7; text-decoration: none; border-radius: 2px; }
       #libAbout .aboutMaker a:hover { opacity: 1; }
+      #libAbout .aboutBadges { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 16px; margin: 24px 0 4px; line-height: 0; }
+      #libAbout .aboutBadges a { border-radius: 8px; }
+      #libAbout .aboutBadges img { display: block; width: auto; height: 40px; }
 
       /* compact: a phone and a small window — smaller type, tighter padding */
       /* **Love** (star-keys, 10-22): the star's lower-left key, the throne's save. Its node, halo and focus are the
@@ -1565,6 +1568,14 @@
           </span>
         </div>
         <p class="aboutMaker"><a href="https://github.com/excelsior-arts" target="_blank" rel="noopener">Excelsior Arts</a></p>
+        <!-- the Mac catalogs that list the app (the owner, 01-01: "maybe in about page at the bottom only for web site
+             version"), on the web only: the app's shell removes the row (shell-library.ts). Plain markup, and their
+             own pictures under their own names beside the page (public/), because a catalog reads the page's HTML to find
+             its link and picture (the owner, 01-01: "it should be an HTML easily scannable") -->
+        <p class="aboutBadges" id="aboutBadges">
+          <a href="https://macpip.com/apps/deep-house-audio?ref=badge" target="_blank" rel="noopener"><img src="./macpip-dark.svg" width="146" height="40" alt="Listed on MacPip" /></a>
+          <a href="https://www.trymacapps.com" target="_blank" rel="noopener"><img src="./trymacapps-dark.png" width="120" height="40" alt="Featured on TryMacApps" /></a>
+        </p>
       </section>
 
       <!-- **Genres: the sky** (PLAN-LIBRARY §2, phase 4; `genres-sky.ts` draws it) -->

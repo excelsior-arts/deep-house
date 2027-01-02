@@ -10,7 +10,7 @@
 //   rise    the share grows along these birds, from the centre's value to the one named, whole at it; the distance
 //           then reads the other birds only (a zone that is a direction from its centre, not a ball around it)
 //
-// **The reach dial** (the machine view's DRAW slider, `reachOf` in `src/library-draw.ts`) widens every zone the way it
+// **The reach dial** (the machine view's LAB slider, `reachOf` in `src/library-draw.ts`) widens every zone the way it
 // widens the library's band: past the zone's reach-0 edge the share falls as the library's own `reachFactor` (e^(-x/λ),
 // λ growing from nought at reach 0 to unbounded at 1), so at 0 a zone is what it was to the bit, and at 1 an entry plays
 // everywhere at its own share. The fade's shoulder and the dial's decay are not added: the larger of the two holds.

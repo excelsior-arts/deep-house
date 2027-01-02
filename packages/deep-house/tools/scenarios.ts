@@ -8465,22 +8465,22 @@ SCENARIOS.push({
     await bounded(window.ring.machine.open(), 12000);
     await waitFor(() => document.querySelector('[data-fold="readings"] .fold-key'), 8000);
     // the private tier's blocks load a beat after the panel (a build without them waits the 3 s and goes on)
-    for (let i = 0; i < 30 && !(document.querySelector('[data-fold="capture"]') && document.querySelector('[data-fold="draw"]')); i++) await sleep(100);
+    for (let i = 0; i < 30 && !(document.querySelector('[data-fold="capture"]') && document.querySelector('[data-fold="lab"]')); i++) await sleep(100);
     const state = () => Object.fromEntries([...document.querySelectorAll('[data-fold]')].map((s) => [s.dataset.fold, {
       open: s.querySelector('.fold-key').getAttribute('aria-expanded') === 'true', words: s.querySelector('.fold-title').textContent,
       body: s.children.length > 1 && [...s.children].slice(1).some((c) => c.getBoundingClientRect().height > 0) }]));
     const out = { first: state() };
     document.querySelector('[data-fold="readings"] .fold-key').click();
     document.querySelector('[data-fold="midi"] .fold-key').click();
-    // the private tier's CAPTURE and DRAW, built without React, fold the same (their rows are grids: hidden must win)
-    for (const k of ['capture', 'draw']) document.querySelector('[data-fold="' + k + '"] .fold-key')?.click();
+    // the private tier's CAPTURE and LAB, built without React, fold the same (their rows are grids: hidden must win)
+    for (const k of ['capture', 'lab']) document.querySelector('[data-fold="' + k + '"] .fold-key')?.click();
     await sleep(200);
     out.flipped = state();
     window.ring.machine.close();
     await sleep(200);
     await bounded(window.ring.machine.open(), 12000);
     await waitFor(() => document.querySelector('[data-fold="readings"] .fold-key'), 8000);
-    for (let i = 0; i < 30 && out.first.draw && !(document.querySelector('[data-fold="capture"]') && document.querySelector('[data-fold="draw"]')); i++) await sleep(100);
+    for (let i = 0; i < 30 && out.first.lab && !(document.querySelector('[data-fold="capture"]') && document.querySelector('[data-fold="lab"]')); i++) await sleep(100);
     out.again = state();
     out.kept = localStorage.getItem('deep-house.machine.folds');
     out.midi = document.querySelector('[data-fold="midi"] .midi-switch, [data-fold="midi"] .midi-line') ? 'drawn' : 'none';
@@ -8492,7 +8492,7 @@ SCENARIOS.push({
     const first = f.readings.open && f.readings.body && f.scenes.open && f.engine.open && !f.midi.open && !f.midi.body;
     const flipped = !r.flipped.readings.open && !r.flipped.readings.body && r.flipped.midi.open && r.flipped.midi.body;
     const kept = !a.readings.open && a.midi.open && a.readings.words === 'readings' && r.midi === 'drawn';
-    const tier = ['capture', 'draw'].filter((k) => r.first[k]);
+    const tier = ['capture', 'lab'].filter((k) => r.first[k]);
     const tierFolds = tier.every((k) => r.first[k].body && !r.flipped[k].open && !r.flipped[k].body && !a[k].open);
     return {
       ok: first && flipped && kept && tierFolds,
@@ -8500,6 +8500,49 @@ SCENARIOS.push({
       note: `readings, scenes and engine open and MIDI folded at first; a press on READINGS folded it into its header and one on MIDI opened it; `
         + `both stood so when the view opened again (kept ${r.kept})${tier.length ? `; ${tier.join(' and ')} folded out of sight too` : ''}`,
     };
+  },
+});
+
+// **The mix length the private tier's slider keeps** (`mix-kept.ts`, 12-31): read by a page whose address says none, never
+// by a widget's page, and by nothing in a release.
+SCENARIOS.push({
+  name: 'the LAB panel\'s mix length is kept in the browser for a page whose address says none, never for a widget\'s, and a release reads none',
+  area: 'view',
+  query: 'v=2&seed=5',
+  quiet: true,
+  page: body(`
+    await bounded(window.ring.machine.open(), 12000);
+    await waitFor(() => document.querySelector('[data-fold="readings"] .fold-key'), 8000);
+    for (let i = 0; i < 30 && !document.querySelector('[data-fold="lab"]'); i++) await sleep(100);
+    const lab = document.querySelector('[data-fold="lab"]'), slider = lab && lab.querySelector('input[aria-label="Mix length"]');
+    if (slider) {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(slider, '3');
+      slider.dispatchEvent(new Event('input', { bubbles: true }));
+      await sleep(200);
+    } else localStorage.setItem('deep-house.mix-length', '3');
+    const out = { lab: !!lab, here: ctl.mixSec, kept: localStorage.getItem('deep-house.mix-length'), address: location.search };
+    const read = async (q) => {
+      const f = document.createElement('iframe');
+      f.style.cssText = 'position:fixed;left:0;top:0;width:220px;height:220px';
+      f.src = location.pathname + '?out=silent&v=2&seed=5' + q;
+      document.body.append(f);
+      const up = await waitFor(() => { try { return !!(f.contentWindow && f.contentWindow.ring && f.contentWindow.ring.control); } catch (e) { return false; } }, 20000);
+      const got = up ? f.contentWindow.ring.control.mixSec : 'never up';
+      f.remove();
+      return got;
+    };
+    out.plain = await read('');
+    out.said = await read('&mixsec=8');
+    out.widget = await read('&view=widget');
+    localStorage.removeItem('deep-house.mix-length');
+    window.ring.machine.close();
+    return out;
+  `),
+  judge: (r) => {
+    const want = r.lab ? { here: 3, kept: '3', plain: 3, said: 8, widget: null } : { here: null, plain: null, said: 8, widget: null };
+    const bad = Object.entries(want).filter(([k, v]) => r[k] !== v).map(([k, v]) => `${k} is ${r[k]}, not ${v}`);
+    if (/mixsec/.test(r.address)) bad.push(`the address says ${r.address}`);
+    return { ok: !bad.length, why: bad.join('; '), note: r.lab ? 'the slider at 3 is kept: 3 on a page that says none, 8 where the address says it, none on a widget' : 'this build has no LAB panel, and a planted length is read by nothing' };
   },
 });
 
@@ -9895,7 +9938,7 @@ SCENARIOS.push({
             const h = block.querySelector('h2'), eh = engine.querySelector('h2');
             const keys = [...block.querySelectorAll('.record-tools button')].map((b) => { const r = b.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), over: b.scrollWidth > b.clientWidth + 1, text: b.textContent.trim() }; });
             Object.assign(res, { title: h.textContent.trim(), titleH: Math.round(h.getBoundingClientRect().height), engineH: Math.round(eh.getBoundingClientRect().height),
-              // above ENGINE in its stack: only the desk's own blocks between (DRAW, round D1; SCENES, round D3; MIDI, round
+              // above ENGINE in its stack: only the desk's own blocks between (LAB, round D1; SCENES, round D3; MIDI, round
               // machine-midi), each by its block class and not its fold's state
               between: (() => { const out = []; for (let n = slot.nextElementSibling; n && n !== engine; n = n.nextElementSibling) out.push(n.getAttribute('data-slot') || n.className.split(' ')[0]); return out; })(),
               above: block.getBoundingClientRect().bottom <= engine.getBoundingClientRect().top + 1,
@@ -9911,16 +9954,16 @@ SCENARIOS.push({
   judge: (r) => {
     const d = r.desktop, p = r.phone;
     if (!d.block && !p.block) return { ok: d.slot && d.slotEmpty && !d.handle && p.slotEmpty, why: JSON.stringify(r), note: 'this build is the release tier: the slot above ENGINE is empty and there is no capture handle' };
-    // re-pinned (release-gates, 10-29): DRAW (D1) and SCENES (D3) stand between CAPTURE and ENGINE by view.tsx's own slots;
+    // re-pinned (release-gates, 10-29): LAB (D1) and SCENES (D3) stand between CAPTURE and ENGINE by view.tsx's own slots;
     // MIDI (machine-midi, 11-16) joined them, under SCENES. Re-pinned (review-fix-capture, 11-18): the PNG key (11-17)
     // is the block's third key, WAV, video, PNG, on the one line; the row still counted two and was red since
-    const good = (x) => x.block && x.title.toLowerCase() === 'capture' && x.titleH === x.engineH && x.above && x.between.join() === 'draw,scenes,midi-block' && x.sameColumn
+    const good = (x) => x.block && x.title.toLowerCase() === 'capture' && x.titleH === x.engineH && x.above && x.between.join() === 'lab,scenes,midi-block' && x.sameColumn
       && x.keys.map((k) => k.text).join() === 'WAV,video,PNG'
       && x.keys.every((k) => !k.over && k.h === x.keys[0].h && k.h <= 32 && Math.abs(k.w - x.keys[0].w) <= 1);
     return {
       ok: good(d) && good(p),
       why: `desktop ${JSON.stringify(d)}; phone ${JSON.stringify(p)}`,
-      note: `CAPTURE stands above ENGINE in the left column, DRAW, SCENES and MIDI between them, its header ${d.titleH} px as ENGINE's is, its keys "${d.keys.map((k) => k.text).join('" and "')}" ${d.keys[0].w} × ${d.keys[0].h} at 1440 and ${p.keys[0].w} × ${p.keys[0].h} on a phone, each on one line`,
+      note: `CAPTURE stands above ENGINE in the left column, LAB, SCENES and MIDI between them, its header ${d.titleH} px as ENGINE's is, its keys "${d.keys.map((k) => k.text).join('" and "')}" ${d.keys[0].w} × ${d.keys[0].h} at 1440 and ${p.keys[0].w} × ${p.keys[0].h} on a phone, each on one line`,
     };
   },
 });
@@ -14774,17 +14817,19 @@ SCENARIOS.push({
   // to the rim while the set plays, after the one before has been heard; its
   // fill's end is read against the moment its value is heard (the swap, and
   // for the tempo the grid on its target). A bird whose move changes nothing
-  // the plan carries is heard on the next note and must draw nothing.
+  // the plan plays has nothing to wait for and must draw nothing. (Since round
+  // tempo-slide what a plan plays is its notes and its rooms too, and not its
+  // dice alone: Root at the rim turns the sub down 3 dB at the swap.)
   deadline: 100000,
   query: 'v=2&seed=15576',
   page: body(K11 + `
     await started();
     await waitFor(() => ctl.mix && ctl.mix.state.elapsed > 1, 12000);
-    const sig = (t) => JSON.stringify([t.bpm, t.key && t.key.name, t.bars, t.presetLabel, t.dice]);
+    const sig = (t) => JSON.stringify([t.bpm, t.key && t.key.name, t.bars, t.presetLabel, t.dice, t.events, t.paramOverrides]);
     const out = [];
     // (round test-sane, 11-05: one bird a band, 107 s → ~65 s: Loom, his K12c case, a move the plan carries at the seam;
-    // Ember, the tempo, heard once the grid is on its target; Root, seasoning only at the rim once Loom, Ember, Spark,
-    // Zephyr and Gleam stand there, heard at once with no fill. Spark, Zephyr and Gleam go to the rim together and
+    // Ember, the tempo, heard once the grid is on its target; Root, which rolls no die at the rim once Loom, Ember, Spark,
+    // Zephyr and Gleam stand there, its levels alone at the swap. Spark, Zephyr and Gleam go to the rim together and
     // unwatched before it, one hand-over; they, Tide and Veil filled to their seams as Loom does.)
     for (const i of [5, 0, 'rest', 4]) {
       if (i === 'rest') {
@@ -14832,8 +14877,100 @@ SCENARIOS.push({
     return {
       ok: !bad.length,
       why: bad[0],
-      note: r.map((b) => (b.seen ? `${b.name} filled ${b.fillEnd && b.fillEnd.toFixed(1)} s, heard at ${b.heard && b.heard.toFixed(1)} s` : `${b.name} no fill (${b.changes ? 'changes the plan!' : 'seasoning only, heard at once'})`)).join('; '),
+      note: r.map((b) => (b.seen ? `${b.name} filled ${b.fillEnd && b.fillEnd.toFixed(1)} s, heard at ${b.heard && b.heard.toFixed(1)} s` : `${b.name} no fill (${b.changes ? 'changes the plan!' : 'nothing to wait for'})`)).join('; '),
     };
+  },
+});
+
+// **A small move fills too** (round tempo-slide; the owner, 12-31, at a one-second mix: *"noticed that Zhephyr not always
+// show radial progress for some reason"*, *"I see with Tide similar issue somettimes"*): neither move rolls a die, and
+// both change what is played at the swap (the hats' tone; the reverb and the hall). Loom's here moves nothing that is
+// played, and draws nothing.
+SCENARIOS.push({
+  name: 'a small move of Zephyr or Tide, which rolls no die, fills to the swap, and one of Loom that changes nothing played draws nothing',
+  area: 'birds',
+  tier: 'gate',
+  deadline: 60000,
+  query: 'v=2&seed=44388&theme=4&spell=ze:0.00&mixsec=1',
+  page: body(K11 + `
+    await started();
+    await waitFor(() => ctl.mix && ctl.mix.state.elapsed > 1, 12000);
+    const out = [];
+    for (const [bird, by] of [['loom', 0.05], ['zephyr', 0.1], ['tide', 0.1]]) {
+      const i = cells().findIndex((c) => c.bird === bird), was = ctl.mix.record, r = ctl.readout();
+      const plan = (spell) => ctl.planned(r.mix.themeNumber - 1, r.seed, r.strategy, spell);
+      const plays = (t) => JSON.stringify([t.bpm, t.bars, t.dice, t.events, t.paramOverrides]);
+      const to = Math.round((cells()[i].value + by) * 100) / 100, before = plan(r.spell), after = plan({ ...r.spell, [bird]: to });
+      const moves = plays(before) !== plays(after), dice = JSON.stringify(before.dice) !== JSON.stringify(after.dice);
+      window.ring.pull(i, to);
+      let most = -1, swapped = false;
+      await waitFor(() => { const c = cells()[i]; if (c.fill.on) most = Math.max(most, c.fill.p); return (swapped = ctl.mix.record !== was); }, 15000);
+      await sleep(700);
+      out.push({ bird, moves, dice, most, swapped, after: cells()[i].fill.on });
+    }
+    ctl.stop();
+    window.ring.release(null);
+    return out;
+  `),
+  judge: (r) => {
+    const bad = [];
+    for (const b of r) {
+      if (!b.swapped) bad.push(`${b.bird}'s move never landed`);
+      if (b.dice || b.moves === (b.bird === 'loom')) bad.push(`${b.bird}'s move is not the one this row is about any more (a die ${b.dice}, what is played ${b.moves})`);
+      if (b.moves && !(b.most > 0.8)) bad.push(`${b.bird} filled to ${b.most} by the swap`);
+      if (!b.moves && b.most >= 0) bad.push(`${b.bird} changes nothing that is played and drew a fill`);
+      if (b.after) bad.push(`${b.bird} still fills after the swap`);
+    }
+    return { ok: !bad.length, why: bad.join('; '), note: r.map((b) => `${b.bird} ${b.most < 0 ? 'drew nothing' : `filled to ${b.most.toFixed(2)}`}`).join(', ') };
+  },
+});
+
+// **A second bird leaves the first one's circle running** (the review of 12-31): the forecast said a tempo that does not
+// move was heard at the blend's end and the seam said at the swap, so every second ask read as a re-plan and the first
+// bird's circle began again; and a move of Ember's joining the blend, which moves the tempo's arrival and not the swap,
+// did the same.
+SCENARIOS.push({
+  name: 'a second bird moved while the first one waits, before its mix begins or inside it, leaves the first one\'s circle running to the swap',
+  area: 'birds',
+  deadline: 100000,
+  query: 'v=2&seed=44388&theme=4&spell=ze:0.00',
+  page: body(K11 + `
+    await started();
+    await waitFor(() => ctl.mix && ctl.mix.state.elapsed > 1, 12000);
+    const of = (bird) => cells().findIndex((c) => c.bird === bird), now = () => ctl.state.ctx.currentTime;
+    const run = async (first, to, second, by, when, seconds) => {
+      ctl.setMixSec(seconds);
+      ctl.seekTo(0.25, true);
+      await sleep(1500);
+      await waitFor(() => !ctl.mix.state.incoming && !ctl.mix.state.wait && ctl.mix.state.transition === 0, 40000);
+      const was = ctl.mix.record, i = of(first), t0 = now();
+      window.ring.pull(i, to);
+      let last = -1, fell = 0, asked = -1, swap0 = null, swap1 = null, most = 0;
+      await waitFor(() => {
+        const s = ctl.mix.state, c = cells()[i], t = now() - t0;
+        if (asked < 0 && s.wait && s.wait.laid && when(t, s)) { swap0 = s.wait.swapAt - t0; asked = t; window.ring.pull(of(second), Math.round((cells()[of(second)].value + by) * 100) / 100); return false; }
+        if (s.wait && asked >= 0 && t > asked + 0.6 && swap1 === null) swap1 = s.wait.swapAt - t0;
+        if (c.fill.on) { fell = Math.max(fell, last - c.fill.p); last = c.fill.p; most = Math.max(most, last); }
+        return ctl.mix.record !== was;
+      }, 40000);
+      return { first, second, asked, swap0, swap1, fell, most };
+    };
+    const out = [await run('zephyr', 0.1, 'tide', 0.1, (t, s) => t > 2 && !s.incoming || t > 2.5, null),
+      await run('zephyr', 0.2, 'ember', 0.07, (t, s) => s.seam && now() > s.seam.at + 1, 8)];
+    ctl.stop();
+    window.ring.release(null);
+    return out;
+  `),
+  judge: (r) => {
+    const bad = [];
+    for (const x of r) {
+      if (x.asked < 0) bad.push(`${x.second} was never asked`);
+      // (a re-plan that really moved the swap may step the circle back, and is not what this row is about)
+      else if (x.swap1 === null || Math.abs(x.swap1 - x.swap0) > 0.1) bad.push(`${x.second}'s ask moved the swap from ${x.swap0} to ${x.swap1}`);
+      else if (x.fell > 0.02) bad.push(`${x.first}'s circle fell by ${x.fell.toFixed(3)} when ${x.second} was moved at ${x.asked.toFixed(1)} s`);
+      if (!(x.most > 0.9)) bad.push(`${x.first} filled to ${x.most} by the swap`);
+    }
+    return { ok: !bad.length, why: bad.join('; '), note: r.map((x) => `${x.second} at ${x.asked.toFixed(1)} s of ${x.swap0?.toFixed(1)}: ${x.first}'s circle went on to ${x.most.toFixed(2)}`).join('; ') };
   },
 });
 
@@ -16836,6 +16973,53 @@ SCENARIOS.push({
       note: `at 1440 and 390 the About is the panel's tab, reached from the gyroscope (pointer and Enter) and from the question at twelve, titled "${want}", "${ABOUT_SUB}", the listing's five lines, the four links to x.com/DeepHouseAudio, x.com/eugene_tea, the source and the licence in a new tab with noopener; `
         + `the page behind it at 0 and the address unchanged; closed by its × and by Escape, the focus back on the gyroscope or the question — unmarked after a pointer, marked after a key — and the set not started`,
     };
+  },
+});
+
+// **The Mac catalogs' badges** (the owner, 01-01: "maybe in about page at the bottom only for web site version (not embed
+// in app)"): plain links at the About's foot, and in the app the row goes as the App Store button does. They are read in the
+// page's HTML as it is served too, before any script, which is all a catalog's scanner sees ("it should be an HTML easily
+// scannable").
+SCENARIOS.push({
+  name: 'the catalogs\' badges stand at the foot of About on the web, their pictures loaded from the page itself and inside a phone\'s width, and in the app they and the App Store button are gone',
+  area: 'ring',
+  query: 'v=2&seed=1',
+  deadline: 60000,
+  drive: async (page) => {
+    const out = {};
+    const shell = () => { window.deepHouseShell = { platform: 'macos', send: () => {}, on: () => {} }; };
+    for (const [name, init] of [['web', null], ['app', shell]]) {
+      const own = await featFresh(page, { viewport: { width: 390, height: 844 } }, init);
+      try {
+        await own.page.click('#gyro');
+        await own.page.waitForTimeout(250);
+        await own.page.click('#tabAbout');
+        await own.page.waitForTimeout(250);
+        out[name] = await own.page.evaluate(async () => {
+          const about = document.getElementById('libAbout'), row = document.getElementById('aboutBadges');
+          const imgs = [...(row?.querySelectorAll('img') ?? [])];
+          await Promise.all(imgs.map((i) => i.decode().catch(() => {})));
+          const served = new DOMParser().parseFromString(await (await fetch(location.pathname)).text(), 'text/html');
+          return {
+            scanned: [...served.querySelectorAll('a[href*="macpip.com"] img, a[href*="trymacapps.com"] img')].map((i) => i.getAttribute('src')),
+            up: !about.hidden, store: !!document.getElementById('aboutStore'), row: !!row, last: about.lastElementChild === row, wide: about.scrollWidth > about.clientWidth,
+            badges: imgs.map((i) => ({ href: i.closest('a').getAttribute('href'), target: i.closest('a').target, rel: i.closest('a').rel, alt: i.alt, loaded: i.naturalWidth > 0, own: new URL(i.src).origin === location.origin, tall: i.getBoundingClientRect().height })),
+          };
+        });
+      } finally { await own.close(); }
+    }
+    return out;
+  },
+  judge: ({ web, app }) => {
+    const bad = [];
+    if (!web.up || !app.up) bad.push(`the About did not open (web ${web.up}, app ${app.up})`);
+    if (!web.store || !web.row || !web.last) bad.push(`on the web: the store button ${web.store}, the badges ${web.row}, last in the About ${web.last}`);
+    if (!/^https:\/\/macpip\.com\/apps\/deep-house-audio\b\S* https:\/\/www\.trymacapps\.com$/.test(web.badges.map((b) => b.href).join(' '))) bad.push(`the badges lead to ${web.badges.map((b) => b.href).join(' ')}`);
+    for (const b of web.badges) if (!b.loaded || !b.own || !b.alt || b.target !== '_blank' || !/noopener/.test(b.rel) || Math.abs(b.tall - 40) > 0.5) bad.push(`a badge: ${JSON.stringify(b)}`);
+    if (web.scanned.join(' ') !== './macpip-dark.svg ./trymacapps-dark.png') bad.push(`the served HTML holds the pictures ${JSON.stringify(web.scanned)}`);
+    if (web.wide) bad.push('the About scrolls sideways at 390');
+    if (app.store || app.row) bad.push(`in the app: the store button ${app.store}, the badges ${app.row}`);
+    return { ok: !bad.length, why: bad[0], note: `two badges, 40 px tall, from the page's own files, each a new tab with noopener, and both in the HTML as it is served; in the app neither they nor the App Store button` };
   },
 });
 

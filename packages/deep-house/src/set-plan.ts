@@ -66,7 +66,7 @@ import { longMainHint, spliceSplits, type LongMainHint } from './long-main.ts';
 import { feltPulseOf } from './beat-reading.ts';
 import { twoTonePass } from './two-tone.ts';
 import { breakSketch, readBreaks, breakCeiling, keepThin, growBeds, carryTails } from './break-bed.ts';
-import { seamPlan, blendAsked, seamTempo, glideBarsFor, freeSides, freeSeamBars, isFree, splitSeamBars, listPull, PHRASE_BARS, SPLIT_SWAP_BARS, programOf, beatLed, BEAT_LED, BEAT_DRIVE } from './performance.ts';
+import { seamPlan, blendAsked, seamTempo, glideBarsAt, glideShare, freeSides, freeSeamBars, isFree, splitSeamBars, listPull, PHRASE_BARS, SPLIT_SWAP_BARS, programOf, beatLed, BEAT_LED, BEAT_DRIVE } from './performance.ts';
 import { HOLE_ALL, holeOfBus } from '@deep-house/engine/schedule';
 import { clockAt, freeBlendSeconds, freeRingSeconds, FREE_BPM } from './musical-time.ts';
 import { lengthMargin, type StylePlaces, type Place } from './places.ts';
@@ -1557,7 +1557,8 @@ export function layOut(plans: SetTrack[], opts: Partial<MixOptions> & { style: S
     // drift, a bar a percent for a near move, nothing for a far one.
     const target = playBeat(plans[i + 1]) * mIn;
     const left = clock.spbAt(clock.beatAt(end)) / target;
-    clock.glide(clock.beatAt(end), target, Math.max(1, (glideBarsFor(left, o) * 4) / mIn));
+    // (a stated mix's for its share, as the transport lays it: `glideShare`)
+    clock.glide(clock.beatAt(end), target, Math.max(1, (glideBarsAt(left, o, glideShare(o.handSeam, opts.style.set.handSeam)) * 4) / mIn));
   }
   return { plans, starts, startBeats, perBeats, helds, seams, clock };
 }

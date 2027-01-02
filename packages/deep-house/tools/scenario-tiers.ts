@@ -16,7 +16,8 @@
 //   key in Firefox's focus order) and "a lit star pressed asks its spell…" (the row drives the phone's drag from a dot
 //   by the mouse, which pans Firefox's sky 0 px); a row of their own for Firefox is TODO's.
 
-export const GATE: ReadonlySet<string> = new Set([ // 180 rows
+export const GATE: ReadonlySet<string> = new Set([ // 181 rows
+  "the catalogs' badges stand at the foot of About on the web, their pictures loaded from the page itself and inside a phone's width, and in the app they and the App Store button are gone",
   "a stop inside a start leaves nothing playing",
   "planning a theme while one plays leaves the playing one alone",
   "an offline render while a set plays is its own room",

@@ -1558,6 +1558,20 @@ export function glideBarsFor(ratio: number, o: { tempoGlideBars?: number } = {})
   return Math.max(1, Math.min(most, Math.ceil(off * 100 * GLIDE_BARS_PER_PERCENT - 1e-9)));
 }
 
+/**
+ * **A stated mix's tempo keeps to its length** (round tempo-slide; the owner, 12-31, on the birds' circles: *"Can you
+ * double check if this new mix sec parameter is respected in the circle animation?"*). Every circle closed at the swap
+ * but Ember's, which waits for the tempo: the glide after the blend was a bar a percent whatever the mix was asked to
+ * be, so a track asked in three seconds took over in five and was on its own tempo at sixteen to nineteen. The glide is
+ * now as much shorter as the mix is than the style's own; a mix nobody stated, or one stated longer, glides as it did.
+ * (Heard beside two clocks, the arriving theme at its own tempo from its first note: *"short one looks good"*.)
+ */
+export const glideShare = (hand: HandSeam | undefined, own: HandSeam | undefined): number =>
+  (hand?.stated && own ? Math.min(1, hand.swapSeconds / own.swapSeconds) : 1);
+/** The bars a glide takes at a share of the mix it follows: whole ones, one at the least. */
+export const glideBarsAt = (ratio: number, o: { tempoGlideBars?: number }, share: number): number =>
+  (share >= 1 ? glideBarsFor(ratio, o) : Math.max(1, Math.ceil(glideBarsFor(ratio, o) * share - 1e-9)));
+
 /** Which sides of a seam are free (`Track.clock`), for `seamTempo`. */
 export interface SeamSides { from?: boolean; to?: boolean }
 export const isFree = (t: { clock?: string } | null | undefined): boolean => !!t && t.clock === 'free';

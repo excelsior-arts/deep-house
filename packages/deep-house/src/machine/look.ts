@@ -441,7 +441,7 @@ export const SHEET = `
    phone the graph follows the last section, so the engine's folded header keeps its line there */
 #machine .fold.folded > h2 { border-bottom: 0; }
 #machine .view.scrolling .engine-block.folded > h2 { border-bottom: 1px solid ${INK.line}; }
-/* a folded body stays hidden over a block's own display (CAPTURE's and DRAW's rows are grids) */
+/* a folded body stays hidden over a block's own display (CAPTURE's and LAB's rows are grids) */
 #machine .fold > [hidden] { display: none; }
 #machine .view.rack .facts.folded { flex: 0 0 auto; }
 @media (pointer: coarse) { #machine .fold-key { min-height: 44px; padding-block: 0; } }
